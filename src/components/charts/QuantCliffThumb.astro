@@ -1,0 +1,144 @@
+---
+// Report No. 1 at the size of a thumbnail, for its row on /research: the overall curve alone,
+// six weight points on one line, with the last one, the one that breaks, in brass.
+import "./chart.css";
+import { curve } from "../../data/curve";
+
+const tenth = (value: number) => Math.round(value * 10) / 10;
+const best = Math.max(...curve.map((c) => c.pass));
+const worst = Math.min(...curve.map((c) => c.pass));
+const marks = curve.map((c) => ({ ...c, y: tenth(best - c.pass), fell: c.pass === worst }));
+const span = tenth(best - worst);
+---
+
+<div class="chart thumb" style={`--span: ${span}; --n: ${marks.length}`}>
+    <p class="chart-title">Overall pass@1, percent</p>
+    <div class="draw">
+        <svg viewBox={`0 0 ${marks.length} ${span}`} preserveAspectRatio="none" aria-hidden="true">
+            {marks.slice(1).map((mark, i) => <line class:list={{ fell: mark.fell }} x1={i + 0.5} y1={marks[i].y} x2={i + 1.5} y2={mark.y} />)}
+        </svg>
+        {
+            marks.map((mark, i) => (
+                <span class:list={["pt", { fell: mark.fell }]} style={`--x: ${i}; --y: ${mark.y}`}>
+                    <i class="dot" aria-hidden="true" />
+                    <span class="val chart-num">{mark.pass.toFixed(1)}</span>
+                </span>
+            ))
+        }
+    </div>
+    <p class="axis chart-num">
+        {
+            marks.map((mark) => (
+                <span class:list={{ fell: mark.fell }}>
+                    {mark.bpw}
+                    <span class="sr-only"> bits per weight</span>
+                </span>
+            ))
+        }
+    </p>
+    <p class="unit">bits per weight, BF16 to UD-IQ2_XXS</p>
+</div>
+
+<style>
+    .thumb {
+        --pp: 6px;
+        padding-block: 0.9rem 1rem;
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .chart-title {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    .draw {
+        position: relative;
+        height: calc(var(--span) * var(--pp));
+        margin-block: 2rem 1.9rem;
+    }
+
+    svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+    }
+
+    line {
+        stroke: var(--fg);
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        vector-effect: non-scaling-stroke;
+    }
+
+    line.fell {
+        stroke: var(--sig);
+        stroke-width: 1.75;
+    }
+
+    .pt {
+        position: absolute;
+        top: calc(var(--y) * var(--pp));
+        left: calc((var(--x) + 0.5) * 100% / var(--n));
+    }
+
+    .dot {
+        position: absolute;
+        top: -3.5px;
+        left: -3.5px;
+        width: 7px;
+        height: 7px;
+        background: var(--bg);
+        border: 1.25px solid var(--fg);
+        border-radius: 50%;
+    }
+
+    .fell .dot {
+        top: -4px;
+        left: -4px;
+        width: 8px;
+        height: 8px;
+        background: var(--sig);
+        border-color: var(--sig);
+    }
+
+    .val {
+        position: absolute;
+        bottom: 8px;
+        left: 0;
+        font-size: 0.6875rem;
+        line-height: 1;
+        transform: translateX(-50%);
+    }
+
+    .fell .val {
+        top: 10px;
+        bottom: auto;
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    .axis {
+        display: grid;
+        grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+        padding-top: 0.5rem;
+        font-size: 0.625rem;
+        text-align: center;
+        color: var(--dim);
+        border-top: 1px solid var(--line);
+    }
+
+    .axis .fell {
+        color: var(--sig);
+    }
+
+    .unit {
+        margin-top: 0.3rem;
+        font-size: 0.625rem;
+        text-align: center;
+        color: var(--dim);
+    }
+</style>

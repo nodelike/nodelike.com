@@ -33,7 +33,7 @@ const { title, tone = "basalt", section, address } = Astro.props;
             <slot name="plate" />
             <header class="head">
                 <p class="lockup">
-                    <Emblem /><span>Nodelike</span>
+                    <Emblem /><span class="word">Nodelike</span>
                     {section && <span class="section">{section}</span>}
                 </p>
                 <p class="address">{address}</p>
@@ -85,25 +85,40 @@ const { title, tone = "basalt", section, address } = Astro.props;
         justify-content: space-between;
     }
 
+    /* The lockup is the site's wordmark (src/components/Wordmark.astro) at the size of a card:
+       the same tracked capitals in the sans, and the emblem as tall beside them as in the header. */
     .card .lockup {
         display: inline-flex;
         align-items: center;
-        gap: 0.46em;
-        font-family: var(--serif);
-        font-size: 36px;
-        font-weight: 420;
+        gap: 0.62em;
+        font-family: var(--sans);
+        font-size: 28px;
+        font-weight: 540;
         line-height: 1;
-        letter-spacing: -0.012em;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
     }
 
+    .card .lockup .emblem {
+        top: 0;
+        height: 1.56em;
+    }
+
+    /* Tracking is added after every letter, the last one too. Taken back here, so that what
+       follows the word stands a true gap away from it. */
+    .card .word {
+        margin-right: -0.22em;
+    }
+
+    /* The section is said, not branded: the sans in its own case, quieter than the word. */
     .card .section {
-        margin-left: 0.1em;
-        padding: 0.2em 0 0.2em 0.9em;
+        margin-left: 0.24em;
+        padding: 0.3em 0 0.3em 1em;
         border-left: 1px solid var(--line-strong);
-        font-family: var(--sans);
-        font-size: 23px;
+        font-size: 22px;
         font-weight: 450;
         letter-spacing: 0.008em;
+        text-transform: none;
         color: var(--dim);
     }
 

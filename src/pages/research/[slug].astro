@@ -2,7 +2,9 @@
 import { getCollection, render } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import Plate from "../../components/Plate.astro";
+import Prose from "../../components/Prose.astro";
 import LinkRow from "../../components/LinkRow.astro";
+import { figure } from "../../components/charts";
 import { site } from "../../data/site";
 import { formatDate, isoDate, reportHref } from "../../lib/format";
 
@@ -14,6 +16,7 @@ export async function getStaticPaths() {
 const { entry } = Astro.props;
 const { data } = entry;
 const { Content } = await render(entry);
+const Lead = data.figure ? figure(data.figure) : undefined;
 
 // "Title (the fine print)" reads better as a title and a line beneath it.
 const rest = data.title.startsWith(data.shortTitle) ? data.title.slice(data.shortTitle.length).trim() : "";
@@ -53,7 +56,7 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
     description={data.description}
     type="article"
     image={data.ogImage}
-    imageAlt={data.ogImageAlt ?? data.heroAlt}
+    imageAlt={data.ogImageAlt}
     imageWidth={data.ogImageWidth}
     imageHeight={data.ogImageHeight}
     publishedAt={data.publishedAt}
@@ -72,10 +75,15 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         </header>
 
         <div class="wrap">
-            <Plate class="curve" src={data.hero} alt={data.heroAlt} no="Fig. 1" widths={[960, 1600, 2400]} sizes="(max-width: 82rem) 100vw, 78rem" loading="eager" quality={84}>
-                Overall and per-pillar pass@1 from BF16 to about 2.1 bpw (left), and the isolated 128K KV-cache sweep on fixed weights (right). Every
-                point is a sandbox-verified run.
-            </Plate>
+            {
+                Lead ? (
+                    <Lead />
+                ) : (
+                    data.hero && (
+                        <Plate src={data.hero} alt={data.heroAlt ?? ""} widths={[960, 1600, 2400]} sizes="(max-width: 82rem) 100vw, 78rem" loading="eager" quality={84} />
+                    )
+                )
+            }
         </div>
 
         <div class="column">
@@ -113,9 +121,9 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
                 </ol>
             </section>
 
-            <div class="prose">
+            <Prose>
                 <Content />
-            </div>
+            </Prose>
 
             <section class="cite" aria-labelledby="cite-title">
                 <h2 id="cite-title">Cite this report</h2>
@@ -210,17 +218,6 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         font-weight: 400;
     }
 
-    /* Fig. 1 is mounted on a dark mat, the way a print is. */
-    .report :global(.curve picture) {
-        display: block;
-        padding: clamp(0.5rem, 1.6vw, 1.5rem);
-        background: var(--night);
-    }
-
-    .report :global(.curve .caption) {
-        max-width: 44rem;
-    }
-
     /* The reading column */
     .column {
         width: min(100% - 2 * var(--gutter), 43rem);
@@ -310,29 +307,15 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         color: var(--dim);
     }
 
-    .prose {
+    .report :global(.prose) {
         margin-top: clamp(3.5rem, 7vw, 5.5rem);
     }
 
     /* Result tables with many columns step outside the reading column. */
-    .prose :global(.tbl:has(th:nth-child(6))) {
+    .report :global(.prose .tbl:has(th:nth-child(6))) {
         width: min(100vw - 2 * var(--gutter), 78rem);
         margin-left: 50%;
         transform: translateX(-50%);
-    }
-
-    /* Inline report figures step outside the reading column on a night mat, matching Fig. 1. */
-    .prose :global(p:has(> img)) {
-        width: min(100vw - 2 * var(--gutter), 68rem);
-        margin: 2.2rem 0 2.2rem 50%;
-        transform: translateX(-50%);
-        padding: clamp(0.5rem, 1.4vw, 1.25rem);
-        background: var(--night);
-    }
-
-    .prose :global(p:has(> img) > img) {
-        width: 100%;
-        height: auto;
     }
 
     .report :global(.code) {

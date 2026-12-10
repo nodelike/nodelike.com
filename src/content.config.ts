@@ -26,11 +26,13 @@ const reports = defineCollection({
             engines: z.array(z.string()),
             hardware: z.array(z.string()),
             benchmark: z.string(),
-            hero: image(),
-            heroAlt: z.string(),
+            /** The figure the report opens on, by its name in src/components/charts. Charts are drawn, never pictured. */
+            figure: z.string().optional(),
+            /** A photograph to open on instead, for a report with no chart to lead it. */
+            hero: image().optional(),
+            heroAlt: z.string().optional(),
             ogImage: z.string(),
-            /** What the card shows, when it is not simply the hero figure. */
-            ogImageAlt: z.string().optional(),
+            ogImageAlt: z.string(),
             ogImageWidth: z.number().default(2400),
             ogImageHeight: z.number().default(1350),
             findings: z.array(finding).min(1),

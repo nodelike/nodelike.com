@@ -1,0 +1,114 @@
+/* Report figures, drawn on the page itself: lines in SVG, every word and number in the page's
+   own type, straight on the ground the report stands on. A figure is ruled the way the result
+   tables beside it are, and brass (--sig) marks only what breaks. */
+
+.chart {
+    /* A series that held, a flip that cancelled, and the tint laid over what broke. */
+    --held: color-mix(in srgb, var(--fg) 62%, var(--bg));
+    --quiet: color-mix(in srgb, var(--fg) 27%, var(--bg));
+    --wash: color-mix(in srgb, var(--sig) 8%, transparent);
+    --live-wash: color-mix(in srgb, var(--fg) 4.5%, transparent);
+
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    letter-spacing: 0.012em;
+    font-style: normal;
+    color: var(--fg);
+}
+
+.chart > .caption {
+    max-width: 44rem;
+    font-family: var(--serif);
+    letter-spacing: 0;
+}
+
+.chart-title {
+    font-size: 0.875rem;
+    font-weight: 520;
+    color: var(--fg);
+}
+
+.chart-note {
+    font-family: var(--serif);
+    font-size: 0.9375rem;
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--dim);
+}
+
+.chart-num {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+}
+
+/* The readout: every reading is on the page, stacked in one cell so that changing which one
+   shows never moves a line of the report. */
+.chart-readout {
+    display: grid;
+}
+
+.chart-pane {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+
+.chart-pane[data-off] {
+    visibility: hidden;
+}
+
+.chart-at {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.1rem 0.9rem;
+    font-size: 0.75rem;
+    color: var(--dim);
+}
+
+.chart-at b {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--fg);
+}
+
+.chart-pane dl {
+    margin: 0;
+}
+
+.chart-pane dt {
+    font-size: 0.6875rem;
+    color: var(--dim);
+}
+
+.chart-pane dd {
+    font-family: var(--mono);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+}
+
+/* The hint is only true once the script has found the figure. */
+.chart-hint {
+    display: none;
+    color: var(--dim);
+}
+
+[data-ready] .chart-hint {
+    display: block;
+}
+
+@media (hover: none) {
+    .chart-hint .mouse {
+        display: none;
+    }
+}
+
+@media (hover: hover) {
+    .chart-hint .touch {
+        display: none;
+    }
+}

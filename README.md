@@ -41,9 +41,13 @@ Camera, light, and size for each plate are spelled out in `scripts/plates.mjs`. 
 
 ### Figures and cards
 
-A report's figure is drawn as a page, so that it shares the site's type and colour, and the report shows a print of it. `src/figures/quantcliff-qwen4-curve.astro` draws Fig. 1 of Report No. 1 from the numbers in `src/data/curve.ts`. The page is served only by `npm run dev`, at `/figures/quantcliff-qwen4-curve`. To reprint it, capture that page at 1200 x 675 and 2x and save the PNG as `src/assets/quantcliff-qwen4-curve.png`.
+A report's figures are drawn on the page itself and are never embedded as images. Each one is a component in `src/components/charts/`, built from the numbers in `src/data/curve.ts`: the strokes are SVG, every label and numeral is text in the site's type, and one small script, `readout.ts`, serves the hover, focus, and tap readouts of all of them. Every reading is written into the HTML at build time, and the script only chooses which one shows.
 
-The social cards are drawn the same way, one page each in `src/figures/cards/`, on the layout `Card.astro`, which sets the emblem and wordmark at the head of every card. They are served only by `npm run dev`, under `/figures/cards/`:
+`index.ts` in that folder is the list of figures. A report names its lead figure in frontmatter (`figure: "quantcliff-curve"`) and places any other with an empty marker on a line of its Markdown, `<figure data-figure="paired-churn"></figure>`, which `src/components/Prose.astro` replaces with the component at build time. The same list gives a lead figure its small drawing for the report's row on `/research`.
+
+`src/figures/quantcliff-qwen4-curve.astro` is a fixed sheet of Fig. 1 for the places that cannot run the page, such as a repository README or a post. It is served only by `npm run dev`, at `/figures/quantcliff-qwen4-curve`. To reprint it, capture that page at 1200 x 675 and 2x and save the PNG as `src/assets/quantcliff-qwen4-curve.png`. No page of the site shows that file.
+
+The social cards are drawn as pages too, one each in `src/figures/cards/`, on the layout `Card.astro`, which sets the emblem and wordmark at the head of every card. They are served only by `npm run dev`, under `/figures/cards/`:
 
 | Page | Print | Shared by |
 | --- | --- | --- |
@@ -60,13 +64,15 @@ npm run cards -- path/to/captures
 
 It brings each capture down to 1200 x 630 and saves the JPEG in `public/images/`. A new card needs its page, its name in the `cards` list of `astro.config.mjs`, and its name in `scripts/cards.mjs`. A report names its card in frontmatter (`ogImage`, `ogImageAlt`, `ogImageWidth`, `ogImageHeight`); a page passes `image` and `imageAlt` to the `Base` layout.
 
+X, Slack, and the rest keep a card by its address and do not look again. After a reprint, raise `CARDS_PRINT` in `src/components/Head.astro`: it is the `?v=` on every `og:image` and `twitter:image`, and a new number makes them fetch the new print. The files keep their names.
+
 ### The emblem
 
 The mark is 03 Neural Loop: one line folded into an N, its return passing under the diagonal. `src/assets/emblem.svg` holds it as a single outline in `currentColor`, with no mask and no `id`, so it can stand inline more than once on a page and takes the colour of the ground it is on. Its `viewBox` is cropped to the mark. `src/components/Emblem.astro` sets it beside the wordmark in the header and the footer and at the head of every social card.
 
 ## Add a research report
 
-Drop a Markdown file into `src/content/reports/`. The frontmatter schema lives in `src/content.config.ts`: number, title, summary, model, tasks run, engines, hardware, a hero image under `src/assets/`, headline findings, and links. The report gets its own page at `/research/<file-name>`, a row on `/research`, an OpenGraph card, and a sitemap entry. Wide tables scroll inside their own frame and code blocks get a copy button without any extra markup.
+Drop a Markdown file into `src/content/reports/`. The frontmatter schema lives in `src/content.config.ts`: number, title, summary, model, tasks run, engines, hardware, a lead figure by its name in `src/components/charts/index.ts` (or a hero photograph under `src/assets/`), headline findings, and links. The report gets its own page at `/research/<file-name>`, a row on `/research`, an OpenGraph card, and a sitemap entry. Wide tables scroll inside their own frame and code blocks get a copy button without any extra markup.
 
 Studies that are planned but not yet published are listed in `src/data/projects.ts`.
 

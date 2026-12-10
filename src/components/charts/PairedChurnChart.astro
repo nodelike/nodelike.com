@@ -1,0 +1,565 @@
+---
+// Fig. 2 of Report No. 1, drawn on the page: paired per-task flips, each candidate against its
+// own baseline. Regressions run left of the centre line and improvements right. The flips that
+// cancel are set in grey on both sides, so what is left in brass is the net loss, the only part
+// an aggregate score ever sees.
+import "./chart.css";
+import { churn } from "../../data/curve";
+
+const signed = (n: number) => `${n < 0 ? "−" : n > 0 ? "+" : ""}${Math.abs(n)}`;
+
+const groups = churn.map((group, g) => {
+    // Each group is drawn on its own scale, ending at its largest count rounded up to a tick.
+    const most = Math.max(...group.rows.flatMap((row) => [row.regressions, row.improvements]));
+    const step = most > 10 ? 10 : 2;
+    const max = Math.ceil(most / step) * step;
+    return {
+        ...group,
+        max,
+        ticks: Array.from({ length: max / step }, (_, k) => (k + 1) * step),
+        rows: group.rows.map((row, r) => ({
+            ...row,
+            key: `${g}-${r}`,
+            net: row.improvements - row.regressions,
+            cancels: Math.min(row.regressions, row.improvements),
+        })),
+    };
+});
+
+// The reading the figure opens on: the first row where the symmetry breaks.
+const opening = groups.flatMap((group) => group.rows).find((row) => row.broke)?.key ?? "0-0";
+---
+
+<figure class="chart churn" data-readout>
+    <div class="sheet">
+        {
+            groups.map((group) => (
+                <div class="group" style={`--max: ${group.max}`}>
+                    <div class="line head">
+                        <p class="title">
+                            <b class="chart-title">{group.title}</b>
+                            <i class="chart-note">{group.note}</i>
+                        </p>
+                        <p class="sides" aria-hidden="true">
+                            <span>
+                                <i>←</i> regressions
+                            </span>
+                            <span>
+                                improvements <i>→</i>
+                            </span>
+                        </p>
+                        <p class="h net" aria-hidden="true">
+                            net
+                        </p>
+                        <p class="h balance" aria-hidden="true">
+                            balance
+                        </p>
+                    </div>
+                    <ol class="rows">
+                        {group.rows.map((row) => (
+                            <li class:list={["line row", { broke: row.broke }]} data-option={row.key}>
+                                <p class="who">
+                                    <button type="button" class="chart-num" data-option={row.key} aria-pressed="false">
+                                        {row.label}
+                                    </button>
+                                    <span>{row.setup}</span>
+                                </p>
+                                <p class="bars">
+                                    <span class="half lost">
+                                        <span class="n chart-num">
+                                            {row.regressions}
+                                            <span class="sr-only"> regressions,</span>
+                                        </span>
+                                        {row.net < 0 && <i class="bar tail" style={`--n: ${-row.net}`} />}
+                                        <i class="bar" style={`--n: ${row.cancels}`} />
+                                    </span>
+                                    <span class="half won">
+                                        <i class="bar" style={`--n: ${row.cancels}`} />
+                                        {row.net > 0 && <i class="bar tail" style={`--n: ${row.net}`} />}
+                                        <span class="n chart-num">
+                                            {row.improvements}
+                                            <span class="sr-only"> improvements,</span>
+                                        </span>
+                                    </span>
+                                </p>
+                                <p class="net chart-num">
+                                    <span class="word">net </span>
+                                    {signed(row.net)}
+                                </p>
+                                <p class="balance">{row.balance}</p>
+                            </li>
+                        ))}
+                    </ol>
+                    <div class="line axis" aria-hidden="true">
+                        <p class="unit">tasks that flipped, of {group.tasks}</p>
+                        <p class="scale chart-num">
+                            <span class="half lost">
+                                {group.ticks.map((tick) => (
+                                    <span class="tick" style={`--n: ${tick}`}>
+                                        <b>{tick}</b>
+                                    </span>
+                                ))}
+                            </span>
+                            <span class="half won">
+                                {[0, ...group.ticks].map((tick) => (
+                                    <span class="tick" style={`--n: ${tick}`}>
+                                        <b>{tick}</b>
+                                    </span>
+                                ))}
+                            </span>
+                        </p>
+                    </div>
+                </div>
+            ))
+        }
+
+        <div class="foot">
+            <p class="key">
+                <span>
+                    <i class="bar" aria-hidden="true" />
+                    flips that cancel out
+                </span>
+                <span>
+                    <i class="bar lost" aria-hidden="true" />
+                    net regressions
+                </span>
+                <span>
+                    <i class="bar won" aria-hidden="true" />
+                    net improvements
+                </span>
+                <span class="chart-hint">
+                    <span class="mouse">Point at</span>
+                    <span class="touch">Tap</span> a row for its full count.
+                </span>
+            </p>
+            <div class="chart-readout">
+                {groups.map((group) =>
+                    group.rows.map((row) => (
+                        <div class="chart-pane" data-pane={row.key} data-off={row.key !== opening || undefined}>
+                            <p class="chart-at">
+                                <b class="chart-num">{row.label}</b>
+                                <span>
+                                    against {group.baseline}, {group.tasks} shared tasks
+                                </span>
+                            </p>
+                            <dl>
+                                <div>
+                                    <dt>Pass in both</dt>
+                                    <dd>{row.bothPass}</dd>
+                                </div>
+                                <div>
+                                    <dt>Fail in both</dt>
+                                    <dd>{row.bothFail}</dd>
+                                </div>
+                                <div>
+                                    <dt>Regressions</dt>
+                                    <dd>{row.regressions}</dd>
+                                </div>
+                                <div>
+                                    <dt>Improvements</dt>
+                                    <dd>{row.improvements}</dd>
+                                </div>
+                                <div>
+                                    <dt>Flipped</dt>
+                                    <dd>
+                                        {row.regressions + row.improvements}
+                                        <span>
+                                            /{group.tasks}, {row.flipRate.toFixed(1)}%
+                                        </span>
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>pass@1</dt>
+                                    <dd>
+                                        {row.pass[0].toFixed(1)}% <span>to</span> {row.pass[1].toFixed(1)}%
+                                    </dd>
+                                </div>
+                            </dl>
+                        </div>
+                    )),
+                )}
+            </div>
+        </div>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. 2</b>Paired task flips, each run against its own baseline. A regression passes on the baseline and fails on the candidate, and an
+        improvement is the reverse. The grey flips cancel in an aggregate score, so only the remainder past them moves it: brass where a run lost
+        tasks, chalk where it gained. Zero infrastructure errors across all runs.
+    </figcaption>
+</figure>
+
+<script>
+    import "./readout";
+</script>
+
+<style>
+    /* The figure steps outside the reading column, as the wide tables below it do. */
+    .churn {
+        --who: 15.5rem;
+        --room: 2.4rem;
+        width: min(100vw - 2 * var(--gutter), 60rem);
+        margin: 2.4rem 0 2.6rem 50%;
+        transform: translateX(-50%);
+    }
+
+    .sheet {
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .group + .group {
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .line {
+        display: grid;
+        grid-template-columns: var(--who) minmax(0, 1fr) 3.25rem 8.25rem;
+        column-gap: 1.25rem;
+        align-items: center;
+    }
+
+    .head {
+        align-items: end;
+        padding-block: 1.25rem 0.8rem;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .title b,
+    .title i {
+        display: block;
+    }
+
+    /* The note may run on under the side labels, which stand clear of it at the centre. */
+    .title i {
+        margin-top: 0.1rem;
+        white-space: nowrap;
+    }
+
+    .sides,
+    .bars,
+    .scale {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .sides,
+    .h {
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    .sides span:first-child {
+        padding-right: 0.8rem;
+        text-align: right;
+    }
+
+    .sides span:last-child {
+        padding-left: 0.8rem;
+    }
+
+    .sides i {
+        font-style: normal;
+    }
+
+    .h.net,
+    .net {
+        text-align: right;
+    }
+
+    .rows {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .row {
+        min-height: 3.4rem;
+        margin: 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .row[data-on] {
+        background: var(--live-wash);
+    }
+
+    .who {
+        padding-block: 0.6rem;
+    }
+
+    .who button {
+        display: block;
+        margin: 0;
+        padding: 0;
+        font-size: 0.875rem;
+        font-weight: 400;
+        line-height: 1.25;
+        text-align: left;
+        color: var(--fg);
+        background: none;
+        border: 0;
+        border-radius: 0;
+        cursor: pointer;
+    }
+
+    .who span {
+        display: block;
+        margin-top: 0.2rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    /* The centre line is the edge the two halves share, so it is one line down the whole group. */
+    .bars {
+        align-self: stretch;
+    }
+
+    .half {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .lost {
+        justify-content: flex-end;
+    }
+
+    .won {
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .bar {
+        flex: none;
+        width: calc((100% - var(--room)) * var(--n) / var(--max));
+        height: 0.875rem;
+        background: var(--quiet);
+    }
+
+    .lost .tail {
+        margin-right: 1px;
+        background: var(--sig);
+    }
+
+    .won .tail {
+        margin-left: 1px;
+        background: var(--fg);
+    }
+
+    .n {
+        padding-inline: 0.55rem;
+        font-size: 0.75rem;
+        color: color-mix(in srgb, var(--fg) 82%, var(--bg));
+    }
+
+    .broke .lost .n {
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    .net {
+        font-size: 0.875rem;
+    }
+
+    .net .word {
+        display: none;
+        font-family: var(--sans);
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .balance {
+        font-family: var(--serif);
+        font-size: 0.9375rem;
+        font-style: italic;
+        letter-spacing: 0;
+        color: var(--dim);
+    }
+
+    .h.balance {
+        font-family: var(--sans);
+        font-size: 0.6875rem;
+        font-style: normal;
+        letter-spacing: 0.012em;
+    }
+
+    .broke .net,
+    .broke .balance {
+        color: var(--sig);
+    }
+
+    .broke .net {
+        font-weight: 600;
+    }
+
+    /* The axis: a tick at every step, measured from the centre line the same way the bars are. */
+    .axis {
+        align-items: start;
+        padding-block: 0 1rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .unit {
+        padding-top: 0.55rem;
+        text-align: right;
+    }
+
+    .scale .half {
+        position: relative;
+        height: 1.6rem;
+        border: 0;
+    }
+
+    .tick {
+        position: absolute;
+        top: 0;
+        height: 5px;
+    }
+
+    .won .tick {
+        left: calc((100% - var(--room)) * var(--n) / var(--max));
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .lost .tick {
+        right: calc((100% - var(--room)) * var(--n) / var(--max));
+        border-right: 1px solid var(--line-strong);
+    }
+
+    .tick b {
+        position: absolute;
+        top: 0.55rem;
+        left: 0;
+        font-weight: 400;
+        line-height: 1;
+        transform: translateX(-50%);
+    }
+
+    .foot {
+        padding-block: 1rem 1.3rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 1.6rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .key > span:not(.chart-hint) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .key .bar {
+        width: 1.1rem;
+        height: 0.6rem;
+    }
+
+    .key .bar.lost {
+        background: var(--sig);
+    }
+
+    .key .bar.won {
+        background: var(--fg);
+    }
+
+    .key .chart-hint {
+        margin-left: auto;
+    }
+
+    .chart-readout {
+        margin-top: 1rem;
+    }
+
+    .chart-pane dl {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) repeat(2, minmax(0, 1.5fr));
+        gap: 0.5rem 1rem;
+        margin-top: 0.7rem;
+    }
+
+    .chart-pane dd span {
+        color: var(--dim);
+    }
+
+    /* Narrower than its columns, a row stands on two lines: who and the net above, the bars below. */
+    @media (max-width: 46rem) {
+        .churn {
+            --room: 2rem;
+        }
+
+        .line {
+            grid-template-columns: minmax(0, 1fr) auto;
+            column-gap: 1rem;
+        }
+
+        .head {
+            row-gap: 0.9rem;
+        }
+
+        .title,
+        .sides,
+        .bars,
+        .scale {
+            grid-column: 1 / -1;
+        }
+
+        .title i {
+            white-space: normal;
+        }
+
+        .h,
+        .unit {
+            display: none;
+        }
+
+        .row {
+            grid-template-rows: auto auto auto;
+            padding-top: 0.7rem;
+        }
+
+        .who {
+            grid-row: 1 / span 2;
+            padding-block: 0;
+        }
+
+        .net {
+            grid-area: 1 / 2;
+            align-self: end;
+        }
+
+        .net .word {
+            display: inline;
+        }
+
+        .balance {
+            grid-area: 2 / 2;
+            align-self: start;
+            text-align: right;
+        }
+
+        .bars {
+            grid-row: 3;
+            height: 2.1rem;
+            margin-top: 0.5rem;
+        }
+
+        .axis {
+            padding-bottom: 0.8rem;
+        }
+
+        .key .chart-hint {
+            margin-left: 0;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>

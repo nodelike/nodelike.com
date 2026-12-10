@@ -1,0 +1,20 @@
+---
+// A report's text, with its figures drawn in place. The Markdown marks each spot with an empty
+// <figure data-figure="name"></figure>, and the drawing of that name is set there as a
+// component of the page, never as a picture of one.
+import { figure } from "./charts";
+
+const marker = /<figure data-figure="([\w-]+)"><\/figure>/;
+// Split on a pattern with one group: text, name, text, name, text.
+const parts = (await Astro.slots.render("default")).split(marker);
+---
+
+<div class="prose">
+    {
+        parts.map((part, i) => {
+            if (i % 2 === 0) return <Fragment set:html={part} />;
+            const Figure = figure(part);
+            return <Figure />;
+        })
+    }
+</div>

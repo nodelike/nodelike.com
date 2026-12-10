@@ -3,10 +3,13 @@ import { getCollection } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import PageHead from "../../components/PageHead.astro";
 import Plate from "../../components/Plate.astro";
+import { thumb } from "../../components/charts";
 import { inProgress } from "../../data/projects";
 import { formatDate, isoDate, reportHref } from "../../lib/format";
 
-const reports = (await getCollection("reports", ({ data }) => !data.draft)).sort((a, b) => b.data.number - a.data.number);
+const reports = (await getCollection("reports", ({ data }) => !data.draft))
+    .sort((a, b) => b.data.number - a.data.number)
+    .map((entry) => ({ entry, Thumb: entry.data.figure ? thumb(entry.data.figure) : undefined }));
 ---
 
 <Base
@@ -39,7 +42,7 @@ const reports = (await getCollection("reports", ({ data }) => !data.draft)).sort
             <p class="chapter"><span>Published</span><span class="chapter-rule" aria-hidden="true"></span><span>{reports.length} of {reports.length + inProgress.length}</span></p>
             <ol class="reports">
                 {
-                    reports.map((entry) => (
+                    reports.map(({ entry, Thumb }) => (
                         <li>
                             <a class="report" href={reportHref(entry.id)}>
                                 <p class="no">
@@ -54,7 +57,13 @@ const reports = (await getCollection("reports", ({ data }) => !data.draft)).sort
                                         <span>{entry.data.benchmark}</span>
                                     </p>
                                 </div>
-                                <Plate class="thumb" src={entry.data.hero} alt="" widths={[480, 800, 1200]} sizes="(max-width: 56rem) 100vw, 30vw" quality={80} />
+                                {Thumb ? (
+                                    <div class="thumb">
+                                        <Thumb />
+                                    </div>
+                                ) : (
+                                    entry.data.hero && <Plate class="thumb" src={entry.data.hero} alt="" widths={[480, 800, 1200]} sizes="(max-width: 56rem) 100vw, 30vw" quality={80} />
+                                )}
                             </a>
                         </li>
                     ))
@@ -162,8 +171,6 @@ const reports = (await getCollection("reports", ({ data }) => !data.draft)).sort
 
     .report > :global(.thumb) {
         grid-column: 10 / -1;
-        padding: 0.5rem;
-        background: var(--night);
     }
 
     .next {

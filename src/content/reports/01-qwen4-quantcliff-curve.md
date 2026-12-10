@@ -10,8 +10,7 @@ tasksRun: "1,954 (6 x 300 + 2 x 77)"
 engines: ["vLLM", "llama.cpp", "oMLX v0.8.6rc1"]
 hardware: ["GCP G4 RTX PRO 6000 96GB", "Apple M5 32GB"]
 benchmark: "QuantCliff-Lite-300"
-hero: "../../assets/quantcliff-qwen4-curve.png"
-heroAlt: "Qwen4-35B-A3B weight precision curve from BF16 to 2.1 bpw across four pillars, plus a 128K KV-cache cliff panel comparing FP8 KV and Q4_0 KV."
+figure: "quantcliff-curve"
 ogImage: "/images/og-report-01.jpg"
 ogImageAlt: "Anumana Report No. 1. Qwen4-35B-A3B: flat to 3 bits, then it breaks. A line of overall pass@1 holds between 64.0 and 66.0 percent from BF16 down to 3 bits per weight, then falls to 60.7 percent at 2.1 bits. 1,954 sandbox-verified runs, a 128K KV sweep, zero LLM judges."
 ogImageWidth: 1200
@@ -158,7 +157,7 @@ Across buckets and depths, `Q4_0-KV` takes its worst hits at `64K` (`90.0%` to `
 
 ## 4. Why Aggregate Scores Lie: Paired Task Churn
 
-![Paired task churn across weights and KV cache](../../assets/quantcliff-qwen4-churn.png)
+<figure data-figure="paired-churn"></figure>
 
 Aggregate pass rates look calm from BF16 down to 3-bit (`64.0%` to `66.0%`), but paired per-task comparisons reveal constant underlying churn. Even greedy decoding (`temperature=0.0`) on the exact same GPU and `vLLM` server flips `14.3%` of individual task outcomes between BF16 and FP8.
 
