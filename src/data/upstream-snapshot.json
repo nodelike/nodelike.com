@@ -83,15 +83,6 @@
             "status": "open"
         },
         {
-            "repo": "jundot/omlx",
-            "number": 6236,
-            "engine": "oMLX",
-            "kind": "Fix",
-            "title": "Tool calling: ignore quoted <function= markers in prose",
-            "proof": "HTTP 500 removed; 1,746 passed, 0 failed; linear time on adversarial input",
-            "status": "open"
-        },
-        {
             "repo": "sybil-solutions/local-ai-registry",
             "number": 685,
             "engine": "local-ai-registry",
