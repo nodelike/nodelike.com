@@ -1,3 +1,5 @@
+import { sikemuxHref } from "./site";
+
 export interface Pillar {
     index: string;
     name: string;
@@ -18,7 +20,7 @@ export const pillars: Pillar[] = [
         body: "Claude Code, Codex, and Antigravity on your own subscriptions. A chief agent splits the work across isolated git worktrees, with shared memory, a real browser, and phone apps.",
         facts: ["Native Rust", "macOS, Windows, Linux", "Open source, MIT"],
         links: [
-            { label: "sikemux.com", href: "https://sikemux.com", primary: true },
+            { label: "sikemux.com", href: sikemuxHref("studio_card"), primary: true },
             { label: "GitHub", href: "https://github.com/nodelike/sikemux" },
         ],
         accent: "violet",

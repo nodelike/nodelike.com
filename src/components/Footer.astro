@@ -1,7 +1,7 @@
 ---
 import BrandIcon from "./BrandIcon.astro";
 import Wordmark from "./Wordmark.astro";
-import { site } from "../data/site";
+import { site, sikemuxHref } from "../data/site";
 
 const year = 2026;
 const founderHost = new URL(site.links.founder).host;
@@ -17,7 +17,7 @@ const founderHost = new URL(site.links.founder).host;
 
             <nav class="col" aria-label="Studio">
                 <h2 class="label">Studio</h2>
-                <a href={site.links.sikemux}>Sikemux</a>
+                <a href={sikemuxHref("footer")}>Sikemux</a>
                 <a href="https://github.com/nodelike/anumana">Anumana</a>
                 <a href="https://github.com/nodelike/QuantCliff-128K">QuantCliff-128K</a>
             </nav>

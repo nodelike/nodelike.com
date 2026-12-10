@@ -54,7 +54,7 @@ const worstBucket = Math.max(0, ...sweeps.map((sweep) => sweep.worst));
 
 <figure class="chart qc">
     <div class="sheet">
-        <section class="weights" data-readout>
+        <section class="weights" data-readout="weight_precision">
             <p class="top"><b class="chart-title">Weight precision</b><i class="chart-note">pass@1 in percent, higher is better</i></p>
 
             <div class="plot">
@@ -141,7 +141,7 @@ const worstBucket = Math.max(0, ...sweeps.map((sweep) => sweep.worst));
             </div>
         </section>
 
-        <section class="cache" data-readout>
+        <section class="cache" data-readout="kv_cache_sweep">
             <p class="top"><b class="chart-title">128K KV-cache sweep</b><i class="chart-note">same weights, only the cache dtype swapped</i></p>
 
             {

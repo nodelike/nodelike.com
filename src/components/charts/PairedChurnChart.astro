@@ -30,7 +30,7 @@ const groups = churn.map((group, g) => {
 const opening = groups.flatMap((group) => group.rows).find((row) => row.broke)?.key ?? "0-0";
 ---
 
-<figure class="chart churn" data-readout>
+<figure class="chart churn" data-readout="paired_churn">
     <div class="sheet">
         {
             groups.map((group) => (

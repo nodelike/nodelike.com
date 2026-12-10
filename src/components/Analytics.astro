@@ -1,0 +1,74 @@
+---
+// Cookieless PostHog for nodelike.com. Base.astro mounts this only when PUBLIC_POSTHOG_KEY is set.
+---
+
+<script>
+    import { capture, startAnalytics } from "../lib/analytics";
+    import type { ReadoutDetail } from "./charts/readout";
+
+    if (document.readyState === "complete") startAnalytics();
+    else addEventListener("load", startAnalytics, { once: true });
+
+    // Where on the page a link sits: the footer, the bar, a home band, or the report body.
+    function sectionOf(link: Element): string {
+        if (link.closest("footer")) return "footer";
+        if (link.closest("nav, header.bar")) return "nav";
+        const band = link.closest<HTMLElement>("section[id]");
+        if (band) return band.id;
+        if (link.closest("article.report")) return "report";
+        return "page";
+    }
+
+    // Outbound links: everything that leaves nodelike.com.
+    document.addEventListener("click", (event) => {
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest<HTMLAnchorElement>("a[href]");
+        if (!link || !URL.canParse(link.href)) return;
+        const url = new URL(link.href);
+        if (!url.protocol.startsWith("http") || url.hostname === location.hostname) return;
+
+        const host = url.hostname.replace(/^www\./, "");
+        capture("outbound_click", {
+            destination_host: host,
+            destination_path: url.pathname,
+            destination_utm_content: url.searchParams.get("utm_content") ?? undefined,
+            link_label: (link.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80),
+            section: sectionOf(link),
+            is_sikemux: host === "sikemux.com",
+            is_github: host === "github.com",
+            is_huggingface: host === "huggingface.co",
+        });
+    });
+
+    // Report read depth: each quarter once per page view, on report pages only.
+    const report = location.pathname.match(/^\/research\/([^/]+)\/?$/)?.[1];
+    if (report) {
+        const marks = [25, 50, 75, 100];
+        let queued = false;
+        const measure = () => {
+            queued = false;
+            const { scrollHeight } = document.documentElement;
+            const seen = scrollHeight <= innerHeight ? 100 : ((scrollY + innerHeight) / scrollHeight) * 100;
+            while (marks.length && seen >= marks[0] - 0.5) {
+                capture("report_scroll_depth", { report, depth: marks.shift() });
+            }
+            if (!marks.length) removeEventListener("scroll", onScroll);
+        };
+        const onScroll = () => {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(measure);
+        };
+        addEventListener("scroll", onScroll, { passive: true });
+    }
+
+    // Chart readings: each option of each figure once per page view, so a hover sweep stays one event per point.
+    const read = new Set<string>();
+    document.addEventListener("readout", (event) => {
+        const { chart, option, via } = (event as CustomEvent<ReadoutDetail>).detail;
+        const key = `${chart}:${option}`;
+        if (read.has(key)) return;
+        read.add(key);
+        capture("chart_interact", { chart, option, via, report, nth: read.size });
+    });
+</script>

@@ -17,6 +17,18 @@ export const site = {
     },
 } as const;
 
+// A sikemux.com link that tells sikemux.com's analytics it came from here, and from where on the page.
+export function sikemuxHref(placement: string, path = "/"): string {
+    const url = new URL(path, site.links.sikemux);
+    url.search = new URLSearchParams({
+        utm_source: "nodelike",
+        utm_medium: "referral",
+        utm_campaign: "nodelike_site",
+        utm_content: placement,
+    }).toString();
+    return url.href;
+}
+
 export const nav = [
     { label: "Studio", href: "/#studio" },
     { label: "Research", href: "/research" },
