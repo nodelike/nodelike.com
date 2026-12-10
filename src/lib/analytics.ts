@@ -52,6 +52,7 @@ export function startAnalytics() {
     void analytics();
 }
 
+// Sent at once by beacon: an outbound click navigates away before a batched queue would flush.
 export function capture(event: string, properties: Record<string, unknown> = {}) {
-    void analytics()?.then((posthog) => posthog.capture(event, properties, { transport: "sendBeacon" }));
+    void analytics()?.then((posthog) => posthog.capture(event, properties, { transport: "sendBeacon", send_instantly: true }));
 }
