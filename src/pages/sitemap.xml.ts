@@ -10,6 +10,8 @@ export const GET: APIRoute = async () => {
         { path: "/research" },
         { path: "/upstream" },
         ...reports.map((entry) => ({ path: reportHref(entry.id), lastmod: isoDate(entry.data.publishedAt) })),
+        { path: "/privacy" },
+        { path: "/terms" },
     ];
     const urls = pages
         .map(({ path, lastmod }) => {

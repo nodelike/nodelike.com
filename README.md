@@ -84,6 +84,14 @@ The ledger syncs automatically from GitHub across the tracked inference reposito
 - Runtime on Vercel: `api/upstream.js` serves live counts and PR statuses with edge caching (`s-maxage=1800, stale-while-revalidate=86400`), and `/` plus `/upstream` update in place when live data differs.
 - Optional overrides: add an entry to `src/data/upstream-notes.mjs` keyed by `"owner/repo#number"` to attach a curated `kind`, `title`, or `proof` line. New PRs without an entry still appear automatically.
 
+## Legal and identity
+
+The organisation's registered name, contact address, and place live in `src/data/site.ts` (`legalName`, `email`, `place`). The footer's fine print, the `Organization` JSON-LD that `src/components/Head.astro` writes on every page, and the two plain pages all read them from there. The place stops at the city: no street address goes on the site.
+
+`/privacy` and `/terms` are `src/pages/privacy.astro` and `src/pages/terms.astro`, on the layout `src/layouts/Legal.astro`, with one `Clause` per heading. When the text of a page changes, change its `effective` date with it. The privacy page describes what `src/lib/analytics.ts` and `src/components/Analytics.astro` really send, so a change to either needs a change there.
+
+In these pages, keep a link or a `<code>` on the same line as the words either side of it: a line break next to a tag drops the space between them.
+
 ## House rules
 
 - No em or en dashes anywhere. `scripts/lint-dashes.mjs` fails the build if one appears in source or output.

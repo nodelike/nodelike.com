@@ -1,0 +1,95 @@
+---
+import Legal from "../layouts/Legal.astro";
+import Clause from "../components/Clause.astro";
+import { site } from "../data/site";
+
+const mail = `mailto:${site.email}`;
+---
+
+<Legal
+    title="Privacy"
+    effective="2026-12-11"
+    description="How nodelike.com handles data: cookieless PostHog analytics hosted in the EU, no cookies, no ad trackers, no personal profiles, and nothing sold. Operated by NODELIKE, Bengaluru, India."
+>
+    <Fragment slot="lede">This site has no accounts, no forms, and no cookies. It counts what gets read, and this page says exactly how.</Fragment>
+
+    <Clause title="Who runs this site">
+        <p>
+            nodelike.com is operated by <strong>{site.legalName}</strong>, in {site.place.city}, {site.place.country}. {site.legalName} is the
+            independent AI software studio and open inference lab
+            behind <a href={site.links.sikemux}>Sikemux</a> and <a href="/research">Anumana</a>.
+        </p>
+        <p>This page covers this website and nothing else. Questions go to <a href={mail}>{site.email}</a>.</p>
+    </Clause>
+
+    <Clause title="What we count">
+        <p>
+            We use PostHog to see which pages get read. It is hosted in the EU and runs in cookieless mode: it sets no cookies and keeps no
+            identifier in your browser. Its requests go through this site's own address at <code>nodelike.com/m</code> and on to PostHog's
+            servers in the EU.
+        </p>
+        <p>It records:</p>
+        <ul>
+            <li>page views, and when a page is left;</li>
+            <li>the referrer, meaning the page that linked you here, and any campaign tag such as <code>utm_source</code> on that link;</li>
+            <li>how far down a research report you scroll, in quarters;</li>
+            <li>which points on a chart you read;</li>
+            <li>clicks on links that leave the site, such as to GitHub or Hugging Face.</li>
+        </ul>
+        <p>
+            With each of these comes the page address and the general shape of your setup: browser, operating system, device type, screen
+            size, language and time zone. Your IP address is not stored with them, and no location is worked out from it.
+        </p>
+        <p>
+            To count visitors without a cookie, PostHog's servers make a one-way hash from the IP address and browser details of a request,
+            with a key that changes every day. The same reader on two different days counts as two, and nothing ties a visit to a name, an
+            email or an account.
+        </p>
+        <p>We read the numbers in aggregate: how many readers a report had, where they came from, and which links they followed.</p>
+    </Clause>
+
+    <Clause title="What this site does not do">
+        <p>
+            No cookies. No ad trackers or tracking pixels. No session recordings. No personal profiles. We never sell data and never show
+            ads.
+        </p>
+        <p>
+            The fonts, scripts and images all load from nodelike.com, so your browser talks to no third party while you read. If the link
+            you arrived by carries campaign tags, your browser's session storage holds them until you close the tab, so a later click can
+            say where the visit began. That is not a cookie, and it goes nowhere on its own.
+        </p>
+    </Clause>
+
+    <Clause title="Hosting and email">
+        <p>
+            The site is served by Vercel. Like any web host, it handles the IP address and browser details of each request in order to
+            deliver the page.
+        </p>
+        <p>
+            If you write to <a href={mail}>{site.email}</a>, we get your address and whatever you send. We use them to reply, and for nothing
+            else.
+        </p>
+    </Clause>
+
+    <Clause title="Sikemux">
+        <p>
+            The Sikemux apps for your computer and phone, and Sikemux accounts, are covered separately,
+            at <a href="https://sikemux.com/privacy">sikemux.com/privacy</a>.
+        </p>
+    </Clause>
+
+    <Clause title="Other sites">
+        <p>Links here lead to GitHub, Hugging Face, X and other sites. Once you follow one, that site's own policy applies.</p>
+    </Clause>
+
+    <Clause title="Your data">
+        <p>
+            Nothing here identifies you, so there is usually no record of yours for us to find. If you have a question about your data, or
+            want something you sent us corrected or deleted, write to <a href={mail}>{site.email}</a> and we will answer.
+        </p>
+    </Clause>
+
+    <Clause title="Changes">
+        <p>If this page changes, the date at the top changes with it.</p>
+    </Clause>
+</Legal>

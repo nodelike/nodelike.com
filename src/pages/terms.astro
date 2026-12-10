@@ -1,0 +1,58 @@
+---
+import Legal from "../layouts/Legal.astro";
+import Clause from "../components/Clause.astro";
+import { site } from "../data/site";
+
+const mail = `mailto:${site.email}`;
+---
+
+<Legal
+    title="Terms"
+    effective="2026-12-11"
+    description="Terms for nodelike.com, operated by NODELIKE, Bengaluru, India. Open-source code follows the license in each repository, reports are provided as is, and Indian law governs."
+>
+    <Fragment slot="lede">The short terms for reading this site and using what it publishes.</Fragment>
+
+    <Clause title="Who runs this site">
+        <p>
+            nodelike.com is operated by <strong>{site.legalName}</strong>, in {site.place.city}, {site.place.country}. By using the site you
+            agree to these terms. Questions go to <a href={mail}>{site.email}</a>.
+        </p>
+        <p>How the site handles data is on the <a href="/privacy">privacy page</a>.</p>
+    </Clause>
+
+    <Clause title="Code and benchmarks">
+        <p>
+            The open-source software and benchmarks we publish are governed by the license in each repository, for example MIT or
+            Apache-2.0. That license, not this page, says how you may use, copy and change them.
+        </p>
+        <p>
+            Evaluation datasets that carry the <code>eval_only</code> mark,
+            such as <a href="https://github.com/nodelike/QuantCliff-128K">QuantCliff-128K</a>, are for evaluation and diagnostic use only.
+            They are not for training or distilling models.
+        </p>
+    </Clause>
+
+    <Clause title="Reports and numbers">
+        <p>
+            The technical reports and benchmarks on this site are provided as is, for informational and research purposes, without warranty
+            of any kind. They are measurements taken on particular hardware and software, and yours may differ.
+        </p>
+        <p>As far as the law allows, {site.legalName} is not liable for any loss arising from your use of the site or from relying on what it publishes.</p>
+    </Clause>
+
+    <Clause title="Sikemux">
+        <p>
+            Sikemux has its own terms, at <a href="https://sikemux.com/terms">sikemux.com/terms</a>. They cover the Sikemux apps and
+            accounts. This page does not.
+        </p>
+    </Clause>
+
+    <Clause title="Governing law">
+        <p>These terms are governed by the laws of India. Disputes go to the courts in {site.place.city}, {site.place.region}.</p>
+    </Clause>
+
+    <Clause title="Changes">
+        <p>If these terms change, the date at the top changes with it.</p>
+    </Clause>
+</Legal>

@@ -38,6 +38,24 @@ const canonical = new URL(Astro.url.pathname.replace(/\.html$/, "").replace(/\/i
 const CARDS_PRINT = 3;
 const imageUrl = `${new URL(image, site.url).href}?v=${CARDS_PRINT}`;
 const imageType = /\.jpe?g$/.test(image) ? "image/jpeg" : "image/png";
+
+// Who publishes the site, for the machines that read it. The same on every page.
+const organization = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: site.legalName,
+    url: site.url,
+    email: site.email,
+    address: {
+        "@type": "PostalAddress",
+        addressLocality: site.place.city,
+        addressRegion: site.place.region,
+        addressCountry: site.place.countryCode,
+    },
+    sameAs: [site.links.github, site.links.huggingface, site.links.sikemux],
+};
+// "<" is escaped so no value can close the script element.
+const organizationJson = JSON.stringify(organization).replace(/</g, "\\u003c");
 ---
 
 <meta charset="utf-8" />
@@ -75,3 +93,5 @@ const imageType = /\.jpe?g$/.test(image) ? "image/jpeg" : "image/png";
 <meta name="twitter:description" content={description} />
 <meta name="twitter:image" content={imageUrl} />
 <meta name="twitter:image:alt" content={imageAlt} />
+
+<script type="application/ld+json" is:inline set:html={organizationJson} />

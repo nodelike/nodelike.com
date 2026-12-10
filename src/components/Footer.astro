@@ -41,7 +41,17 @@ const founderHost = new URL(site.links.founder).host;
             </nav>
         </div>
 
-        <p class="legal">&copy; {year} Nodelike</p>
+        <div class="legal">
+            <p class="who">
+                <span>&copy; {year} {site.legalName}</span>
+                <span>{site.place.city}, {site.place.country}</span>
+            </p>
+            <nav class="fine" aria-label="Contact and legal">
+                <a href={`mailto:${site.email}`}>{site.email}</a>
+                <a href="/privacy">Privacy</a>
+                <a href="/terms">Terms</a>
+            </nav>
+        </div>
     </div>
 </footer>
 
@@ -98,13 +108,61 @@ const founderHost = new URL(site.links.founder).host;
         height: 1.125rem;
     }
 
+    /* The fine print: who publishes the site and where, then how to reach them. When the two
+       cannot share a line, the links go above and the name stays last. */
     .legal {
+        display: flex;
+        flex-wrap: wrap-reverse;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.9rem 2.5rem;
         margin-top: clamp(4rem, 9vw, 7rem);
         padding-top: 1.5rem;
         border-top: 1px solid var(--line);
         font-family: var(--sans);
         font-size: 0.8125rem;
         color: var(--dim);
+    }
+
+    .who,
+    .fine {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem 1.75rem;
+    }
+
+    /* The address and both links keep one line down to the narrowest phone. */
+    .fine {
+        column-gap: clamp(1.1rem, 5.5vw, 1.75rem);
+    }
+
+    .who span + span {
+        position: relative;
+    }
+
+    /* A dot in the gap between the name and the place. */
+    .who span + span::before {
+        content: "";
+        position: absolute;
+        top: calc(0.5lh - 1.5px);
+        left: calc(-0.875rem - 1.5px);
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: currentColor;
+        opacity: 0.6;
+    }
+
+    /* The padding gives a finger more to land on without moving the line. */
+    .fine a {
+        margin-block: -0.3rem;
+        padding-block: 0.3rem;
+        color: var(--fg);
+        transition: color 0.18s ease;
+    }
+
+    .fine a:hover {
+        color: var(--acc);
     }
 
     @media (max-width: 60rem) {

@@ -1,0 +1,48 @@
+---
+// The plain pages: privacy and terms. A page head, then the clauses as rows under one rule.
+import Base from "./Base.astro";
+import PageHead from "../components/PageHead.astro";
+import { parseIsoDate } from "../lib/format";
+
+interface Props {
+    title: string;
+    description: string;
+    /** The day this text took effect, as YYYY-MM-DD. */
+    effective: string;
+}
+
+const { title, description, effective } = Astro.props;
+// Day first, as dates are written where the studio is.
+const day = parseIsoDate(effective).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+---
+
+<Base title={title} description={description}>
+    <section class="band opening" data-tone="basalt">
+        <div class="wrap">
+            <PageHead title={title}>
+                <Fragment slot="over">Effective and last updated <time datetime={effective}>{day}</time></Fragment>
+                <slot name="lede" />
+            </PageHead>
+        </div>
+    </section>
+
+    <section class="band clauses" data-tone="basalt">
+        <div class="wrap">
+            <slot />
+        </div>
+    </section>
+</Base>
+
+<style>
+    .opening {
+        padding-block: clamp(3rem, 7vw, 6rem) 0;
+    }
+
+    .clauses {
+        padding-top: clamp(4rem, 8vw, 6.5rem);
+    }
+
+    .clauses > .wrap {
+        border-top: 1px solid var(--line);
+    }
+</style>

@@ -8,6 +8,10 @@ export const site = {
     // The grounds a page can open on, for the browser chrome. The same values as --basalt and --night in src/styles/global.css.
     theme: { basalt: "#14161c", night: "#0a0b0f" },
     twitter: "@nodelike",
+    // The organisation as it is registered. The legal name is all capitals, and the place stops at the city.
+    legalName: "NODELIKE",
+    email: "contact@nodelike.com",
+    place: { city: "Bengaluru", region: "Karnataka", country: "India", countryCode: "IN" },
     links: {
         github: "https://github.com/nodelike",
         huggingface: "https://huggingface.co/nodelike",
