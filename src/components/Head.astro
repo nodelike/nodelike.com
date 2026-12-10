@@ -35,7 +35,7 @@ const shareTitle = title ?? `Nodelike | ${site.tagline}`;
 const canonical = new URL(Astro.url.pathname.replace(/\.html$/, "").replace(/\/index$/, "/"), site.url).href;
 // The print of the cards a page is shared with. Unfurlers keep a card by its address, so the
 // number goes up whenever the cards in public/images are reprinted, and they fetch the new one.
-const CARDS_PRINT = 2;
+const CARDS_PRINT = 3;
 const imageUrl = `${new URL(image, site.url).href}?v=${CARDS_PRINT}`;
 const imageType = /\.jpe?g$/.test(image) ? "image/jpeg" : "image/png";
 ---

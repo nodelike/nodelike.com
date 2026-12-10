@@ -86,14 +86,15 @@ const { title, tone = "basalt", section, address } = Astro.props;
     }
 
     /* The lockup is the site's wordmark (src/components/Wordmark.astro) at the size of a card:
-       the same tracked capitals in the sans, and the emblem as tall beside them as in the header. */
+       the same tracked capitals in the sans, at the same weight, with the emblem as tall beside
+       them as in the header. It signs the card. The title is what the card says. */
     .card .lockup {
         display: inline-flex;
         align-items: center;
         gap: 0.62em;
         font-family: var(--sans);
-        font-size: 28px;
-        font-weight: 540;
+        font-size: 20px;
+        font-weight: 500;
         line-height: 1;
         letter-spacing: 0.22em;
         text-transform: uppercase;
@@ -101,7 +102,7 @@ const { title, tone = "basalt", section, address } = Astro.props;
 
     .card .lockup .emblem {
         top: 0;
-        height: 1.56em;
+        height: 1.48em;
     }
 
     /* Tracking is added after every letter, the last one too. Taken back here, so that what
@@ -110,12 +111,17 @@ const { title, tone = "basalt", section, address } = Astro.props;
         margin-right: -0.22em;
     }
 
-    /* The section is said, not branded: the sans in its own case, quieter than the word. */
+    /* The section is said, not branded: the sans in its own case, quieter than the word, at the
+       size where its ascenders stand as tall as the capitals. Its rule is as tall as the emblem
+       and stands midway between the word and the section. */
     .card .section {
-        margin-left: 0.24em;
-        padding: 0.3em 0 0.3em 1em;
+        display: inline-flex;
+        align-items: center;
+        align-self: stretch;
+        margin-left: 4px;
+        padding-left: 16px;
         border-left: 1px solid var(--line-strong);
-        font-size: 22px;
+        font-size: 19px;
         font-weight: 450;
         letter-spacing: 0.008em;
         text-transform: none;
@@ -124,7 +130,7 @@ const { title, tone = "basalt", section, address } = Astro.props;
 
     .card .address {
         font-family: var(--sans);
-        font-size: 20px;
+        font-size: 18px;
         font-weight: 450;
         line-height: 1;
         letter-spacing: 0.012em;
