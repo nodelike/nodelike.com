@@ -1,6 +1,6 @@
 // Progressive-enhancement client updater for / and /upstream.
 // Fetches /api/upstream and updates DOM in place only when live data differs.
-import { capitalize, formatDate, formatList, numberWord, parseIsoDate, pluralize } from "./format";
+import { capitalize, formatDate, formatList, numberWord, parseIsoDate, pluralize, tally } from "./format";
 import { prUrl, statusLabel, type PrStatus, type UpstreamPayload, type UpstreamPr } from "../data/upstream";
 
 const ORDER: PrStatus[] = ["merged", "approved", "open"];
@@ -68,16 +68,8 @@ export async function hydrateHomeUpstream(): Promise<void> {
     const data = await fetchUpstreamApi();
     if (!data || data.total === 0) return;
 
-    const prPhrase = `${capitalize(numberWord(data.total))} ${pluralize(data.total, "pull request", "pull requests")}`;
-    const projPhrase = `${numberWord(data.projects)} open inference ${pluralize(data.projects, "project", "projects")}`;
-    const headingText = `${prPhrase} across ${projPhrase}.`;
-    const tallyText = `${capitalize(numberWord(data.merged))} merged, ${numberWord(data.approved)} approved, ${numberWord(data.open)} open.`;
-    const enginesText = `Fixes, features, and recipes sent back to the engines we measure: ${formatList(data.engines)}. Each one carries its own proof.`;
-
-    setTextIfChanged(document.querySelector('[data-upstream="toc-kind"]'), prPhrase);
-    setTextIfChanged(document.querySelector('[data-upstream="heading"]'), headingText);
-    setTextIfChanged(document.querySelector('[data-upstream="tally"]'), tallyText);
-    setTextIfChanged(document.querySelector('[data-upstream="engines"]'), enginesText);
+    // The home page carries no counts, only the names of the engines. The counts are the ledger's.
+    setTextIfChanged(document.querySelector('[data-upstream="engines"]'), `${formatList(data.engines)}.`);
 }
 
 function createScopedEl<K extends keyof HTMLElementTagNameMap>(
@@ -106,7 +98,8 @@ export async function hydrateLedgerUpstream(): Promise<void> {
     const checked = formatDate(parseIsoDate(data.checkedAt));
     const prPhrase = `${capitalize(numberWord(data.total))} ${pluralize(data.total, "pull request", "pull requests")}`;
     const projPhrase = `${numberWord(data.projects)} open inference ${pluralize(data.projects, "project", "projects")}`;
-    const ledeText = `${prPhrase} across ${projPhrase}. ${capitalize(numberWord(data.merged))} merged, ${numberWord(data.approved)} approved, ${numberWord(data.open)} open.`;
+    const buckets = ORDER.map((status): [number, string] => [data[status], status]);
+    const ledeText = `${prPhrase} across ${projPhrase}. ${capitalize(tally(buckets))}.`;
 
     setTextIfChanged(document.querySelector(".opening .page-head .label"), `Ledger checked against GitHub on ${checked}`);
     setTextIfChanged(document.querySelector(".opening .page-head .lede"), ledeText);

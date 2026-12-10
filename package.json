@@ -11,7 +11,8 @@
     "sync:upstream": "node scripts/sync-upstream.mjs",
     "build": "node scripts/sync-upstream.mjs && astro check && astro build && node scripts/lint-dashes.mjs",
     "preview": "astro preview",
-    "plates": "node scripts/plates.mjs"
+    "plates": "node scripts/plates.mjs",
+    "cards": "node scripts/cards.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.10",

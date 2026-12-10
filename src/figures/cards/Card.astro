@@ -1,0 +1,118 @@
+---
+// A social card, drawn as a page so that it is set in the site's own type, colours and emblem.
+// Each card is 1200 x 630 and is served only by `npm run dev`, under /figures/cards (see
+// astro.config.mjs). The site ships a print of it: a capture at 2x, saved at 1200 x 630 as a
+// JPEG in public/images.
+import "@fontsource-variable/newsreader/opsz.css";
+import "@fontsource-variable/geist/wght.css";
+import "@fontsource-variable/geist-mono/wght.css";
+import "../../styles/global.css";
+import Emblem from "../../components/Emblem.astro";
+
+interface Props {
+    title: string;
+    tone?: "night" | "basalt";
+    /** Set after the wordmark, behind a rule: the part of Nodelike the card speaks for. */
+    section?: string;
+    /** Where the card leads, set at the far end of the head. */
+    address: string;
+}
+
+const { title, tone = "basalt", section, address } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="robots" content="noindex" />
+        <title>{title}</title>
+    </head>
+    <body>
+        <main class="card" data-tone={tone}>
+            <slot name="plate" />
+            <header class="head">
+                <p class="lockup">
+                    <Emblem /><span>Nodelike</span>
+                    {section && <span class="section">{section}</span>}
+                </p>
+                <p class="address">{address}</p>
+            </header>
+            <slot />
+        </main>
+    </body>
+</html>
+
+<style is:global>
+    html,
+    body {
+        margin: 0;
+        background: #000;
+    }
+
+    .card {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        isolation: isolate;
+    }
+
+    /* Basalt is never one flat colour: it is lit from the upper left and falls away to night. */
+    .card[data-tone="basalt"] {
+        background-image: var(--grain-dark), radial-gradient(125% 120% at 12% -10%, #20232c 0%, var(--basalt) 46%, var(--night) 100%);
+    }
+
+    /* A plate is printed with the same tooth as the hero, so its slow gradients never band. */
+    .card[data-tone="night"]::after {
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        content: "";
+        background-image: var(--grain-dark);
+    }
+
+    .card p,
+    .card h1 {
+        margin: 0;
+    }
+
+    .card .head {
+        position: absolute;
+        inset: 44px 60px auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .card .lockup {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.46em;
+        font-family: var(--serif);
+        font-size: 36px;
+        font-weight: 420;
+        line-height: 1;
+        letter-spacing: -0.012em;
+    }
+
+    .card .section {
+        margin-left: 0.1em;
+        padding: 0.2em 0 0.2em 0.9em;
+        border-left: 1px solid var(--line-strong);
+        font-family: var(--sans);
+        font-size: 23px;
+        font-weight: 450;
+        letter-spacing: 0.008em;
+        color: var(--dim);
+    }
+
+    .card .address {
+        font-family: var(--sans);
+        font-size: 20px;
+        font-weight: 450;
+        line-height: 1;
+        letter-spacing: 0.012em;
+        color: var(--dim);
+    }
+</style>

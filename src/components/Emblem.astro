@@ -1,7 +1,12 @@
 ---
-// The slot for the Nodelike emblem. Save the chosen mark as src/assets/emblem.svg
-// (one colour, fill="currentColor", square viewBox) and it appears beside the
-// wordmark in the header and footer. Until then the wordmark stands alone.
+// The Nodelike emblem, 03 Neural Loop: one line folded into an N, its return passing under the
+// diagonal. src/assets/emblem.svg holds it as a single outline in currentColor, with no mask and
+// no id, so it can be set inline in the header and the footer of the same page and takes the
+// colour of whatever surface it stands on. Its viewBox is cropped to the mark, so the box here
+// is as narrow as the mark is and the gap to the wordmark is a true gap.
+//
+// Set beside the wordmark it is sized so that its line is as heavy as the stems of the letters,
+// and raised so that its two points overshoot the capitals by the same amount above and below.
 const marks = import.meta.glob<string>("../assets/emblem.svg", { query: "?raw", import: "default", eager: true });
 const svg = Object.values(marks)[0];
 ---
@@ -10,13 +15,15 @@ const svg = Object.values(marks)[0];
 
 <style>
     .emblem {
+        position: relative;
+        top: -0.085em;
         display: inline-flex;
-        width: 1.2em;
-        height: 1.2em;
+        flex: none;
+        height: 1.08em;
     }
 
     .emblem :global(svg) {
-        width: 100%;
+        width: auto;
         height: 100%;
     }
 </style>

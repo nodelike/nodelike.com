@@ -2,6 +2,7 @@
 import { getCollection, render } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import Plate from "../../components/Plate.astro";
+import LinkRow from "../../components/LinkRow.astro";
 import { site } from "../../data/site";
 import { formatDate, isoDate, reportHref } from "../../lib/format";
 
@@ -52,7 +53,7 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
     description={data.description}
     type="article"
     image={data.ogImage}
-    imageAlt={data.heroAlt}
+    imageAlt={data.ogImageAlt ?? data.heroAlt}
     imageWidth={data.ogImageWidth}
     imageHeight={data.ogImageHeight}
     publishedAt={data.publishedAt}
@@ -90,7 +91,7 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
                 <div>
                     <dt>Artifacts</dt>
                     <dd class="artifacts">
-                        {data.links.map((l) => <a class="link" href={l.href}>{l.label}</a>)}
+                        <LinkRow links={data.links} />
                     </dd>
                 </div>
             </dl>
@@ -318,6 +319,20 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         width: min(100vw - 2 * var(--gutter), 78rem);
         margin-left: 50%;
         transform: translateX(-50%);
+    }
+
+    /* Inline report figures step outside the reading column on a night mat, matching Fig. 1. */
+    .prose :global(p:has(> img)) {
+        width: min(100vw - 2 * var(--gutter), 68rem);
+        margin: 2.2rem 0 2.2rem 50%;
+        transform: translateX(-50%);
+        padding: clamp(0.5rem, 1.4vw, 1.25rem);
+        background: var(--night);
+    }
+
+    .prose :global(p:has(> img) > img) {
+        width: 100%;
+        height: auto;
     }
 
     .report :global(.code) {

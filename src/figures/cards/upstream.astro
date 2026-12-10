@@ -1,0 +1,74 @@
+---
+// The upstream card: what the ledger is for, and the engines it is kept against. It carries no
+// counts, so a pull request merged tomorrow does not make it wrong.
+import Card from "./Card.astro";
+import { upstream } from "../../data/upstream";
+
+// Each engine once, in the order the ledger first meets it, beside the organisation that keeps it.
+const engines = [...new Map(upstream.map((pr) => [pr.engine, pr.repo.split("/")[0]]))].map(([name, keeper]) => ({ name, keeper }));
+---
+
+<Card title="Card: Upstream" section="Upstream Engineering" address="nodelike.com/upstream">
+    <h1 class="title">Fixes sent back to the engines we measure.</h1>
+    <ol class="engines">
+        {
+            engines.map((engine) => (
+                <li>
+                    <span>{engine.name}</span>
+                    <i>{engine.keeper}</i>
+                </li>
+            ))
+        }
+    </ol>
+</Card>
+
+<style>
+    .title {
+        position: absolute;
+        top: 206px;
+        left: 60px;
+        width: 560px;
+        font-size: 82px;
+        font-weight: 290;
+        line-height: 1.02;
+        letter-spacing: -0.032em;
+        text-wrap: balance;
+    }
+
+    .engines {
+        position: absolute;
+        top: 150px;
+        right: 60px;
+        width: 448px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .engines li {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        height: 51px;
+        border-top: 1px solid var(--line);
+        font-size: 28px;
+        font-weight: 380;
+        line-height: 50px;
+        letter-spacing: -0.012em;
+        white-space: nowrap;
+    }
+
+    /* The ledger is ruled in chalk and headed in brass. */
+    .engines li:first-child {
+        border-top-color: var(--brass);
+    }
+
+    .engines i {
+        font-family: var(--mono);
+        font-size: 15px;
+        font-style: normal;
+        letter-spacing: 0;
+        color: var(--dim);
+    }
+</style>

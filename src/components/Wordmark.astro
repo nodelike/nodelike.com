@@ -17,12 +17,18 @@ const { href = "/" } = Astro.props;
     .wordmark {
         display: inline-flex;
         align-items: center;
-        gap: 0.5em;
+        gap: 0.46em;
         font-family: var(--serif);
         font-size: 1.4375rem;
         font-weight: 420;
         line-height: 1;
         letter-spacing: -0.012em;
         color: var(--fg);
+    }
+
+    @media (max-width: 26rem) {
+        .wordmark {
+            font-size: 1.3125rem;
+        }
     }
 </style>

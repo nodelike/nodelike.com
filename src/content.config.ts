@@ -29,6 +29,8 @@ const reports = defineCollection({
             hero: image(),
             heroAlt: z.string(),
             ogImage: z.string(),
+            /** What the card shows, when it is not simply the hero figure. */
+            ogImageAlt: z.string().optional(),
             ogImageWidth: z.number().default(2400),
             ogImageHeight: z.number().default(1350),
             findings: z.array(finding).min(1),

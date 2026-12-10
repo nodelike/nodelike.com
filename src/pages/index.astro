@@ -3,23 +3,20 @@ import { getCollection } from "astro:content";
 import Base from "../layouts/Base.astro";
 import Hero from "../components/Hero.astro";
 import Chapter from "../components/Chapter.astro";
+import LinkRow from "../components/LinkRow.astro";
 import Plate from "../components/Plate.astro";
 import Worktrees from "../components/Worktrees.astro";
 import { pillars, tools } from "../data/projects";
 import { upstream } from "../data/upstream";
 import { curve, curveTasks } from "../data/curve";
-import { capitalize, formatDate, formatList, numberWord, pluralize, reportHref } from "../lib/format";
+import { formatDate, formatList, reportHref } from "../lib/format";
 
 const [sikemux, anumana, quantcliff] = pillars;
 const reports = (await getCollection("reports", ({ data }) => !data.draft)).sort((a, b) => a.data.number - b.data.number);
 const report = reports[0];
 
-const total = upstream.length;
-const merged = upstream.filter((p) => p.status === "merged").length;
-const approved = upstream.filter((p) => p.status === "approved").length;
-const open = upstream.filter((p) => p.status === "open").length;
+// The counts live in the ledger at /upstream. Here the chapter only names the engines.
 const engines = [...new Set(upstream.map((p) => p.engine))];
-const projects = new Set(upstream.map((p) => p.repo)).size;
 
 // The benchmark's three commands are code, so they are set as code.
 const commands = /(quantcliff eval|quantcliff diagnose|verify-submission)/g;
@@ -34,7 +31,7 @@ const contents = [
     { no: "II", name: anumana.name, kind: anumana.kind, href: "#anumana" },
     { no: "III", name: quantcliff.name, kind: quantcliff.kind, href: "#quantcliff" },
     { no: "IV", name: `Report No. ${report.data.number}`, kind: report.data.shortTitle, href: "#report" },
-    { no: "V", name: "Upstream", kind: `${capitalize(numberWord(total))} ${pluralize(total, "pull request", "pull requests")}`, href: "#upstream", upstreamKind: true },
+    { no: "V", name: "Upstream", kind: "Fixes sent back upstream", href: "#upstream" },
 ];
 ---
 
@@ -56,7 +53,7 @@ const contents = [
                                 <span class="c-no">{row.no}</span>
                                 <span class="c-name">{row.name}</span>
                                 <span class="c-dots" aria-hidden="true" />
-                                <span class="c-kind" data-upstream={row.upstreamKind ? "toc-kind" : undefined}>{row.kind}</span>
+                                <span class="c-kind">{row.kind}</span>
                             </a>
                         </li>
                     ))
@@ -77,7 +74,7 @@ const contents = [
                         {sikemux.facts.map((fact) => <li>{fact}</li>)}
                     </ul>
                     <p class="links">
-                        {sikemux.links.map((l) => <a class="link" href={l.href}>{l.label}</a>)}
+                        <LinkRow links={sikemux.links} />
                     </p>
                 </div>
                 <figure class="figure">
@@ -100,7 +97,7 @@ const contents = [
                     <p class="lede">{anumana.pitch}</p>
                     <p class="body">{anumana.body}</p>
                     <p class="links">
-                        {anumana.links.map((l) => <a class="link" href={l.href}>{l.label}</a>)}
+                        <LinkRow links={anumana.links} />
                     </p>
                 </div>
             </div>
@@ -139,7 +136,7 @@ const contents = [
                         {quantcliff.facts.map((fact) => <li>{fact}</li>)}
                     </ul>
                     <p class="links">
-                        {quantcliff.links.map((l) => <a class="link" href={l.href}>{l.label}</a>)}
+                        <LinkRow links={quantcliff.links} />
                     </p>
                 </div>
             </div>
@@ -188,18 +185,11 @@ const contents = [
     <section id="upstream" class="band upstream" data-tone="basalt">
         <div class="wrap">
             <Chapter no="V" kind="Upstream engineering" />
-            <h2 class="heading" data-upstream="heading">
-                {capitalize(numberWord(total))} {pluralize(total, "pull request", "pull requests")} across {numberWord(projects)} open inference {pluralize(projects, "project", "projects")}.
-            </h2>
+            <h2 class="heading">Sent back to the engines we measure.</h2>
             <div class="split">
-                <p class="lede tally" data-upstream="tally">
-                    {capitalize(numberWord(merged))} merged, {numberWord(approved)} approved, {numberWord(open)} open.
-                </p>
+                <p class="lede proof">Every cliff and bug we uncover ends as a pull request with its own proof.</p>
                 <div class="text">
-                    <p class="body" data-upstream="engines">
-                        Fixes, features, and recipes sent back to the engines we measure: {formatList(engines)}. Each
-                        one carries its own proof.
-                    </p>
+                    <p class="body" data-upstream="engines">{formatList(engines)}.</p>
                     <p class="links"><a class="link" href="/upstream">Open the ledger</a></p>
                 </div>
             </div>
@@ -504,7 +494,7 @@ const contents = [
         margin-top: clamp(3rem, 6vw, 4.5rem);
     }
 
-    .tally {
+    .proof {
         grid-column: 1 / span 5;
         color: var(--dim);
     }
@@ -556,7 +546,7 @@ const contents = [
         .anumana .text,
         .summary,
         .go,
-        .tally,
+        .proof,
         .upstream .text,
         .also .label,
         .also ul {

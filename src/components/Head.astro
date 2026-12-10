@@ -21,7 +21,7 @@ const {
     title,
     description = site.description,
     image = site.ogImage,
-    imageAlt = "A great stone sundial at night, its edges lit in brass, its stair rising toward the pole star, under the words: Built to measure.",
+    imageAlt = "The Nodelike emblem and wordmark above a great stone sundial at night, its edges lit in brass. The gnomon stands between the two halves of one line: Independent AI systems studio. Open inference lab.",
     imageWidth = 1200,
     imageHeight = 630,
     type = "website",
@@ -45,6 +45,7 @@ const imageType = /\.jpe?g$/.test(image) ? "image/jpeg" : "image/png";
 <meta name="theme-color" content={themeColor} />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <link rel="preload" href={newsreader} as="font" type="font/woff2" crossorigin />
 <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
 <link rel="sitemap" href="/sitemap.xml" />

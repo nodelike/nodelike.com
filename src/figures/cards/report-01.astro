@@ -1,0 +1,165 @@
+---
+// The card of Report No. 1: the overall curve alone, six weight points on one line, drawn from
+// the numbers in src/data/curve.ts. The last point is the one that breaks, and it is the only
+// thing on the card in brass besides the words that say so.
+import Card from "./Card.astro";
+import { curve, verifiedRuns } from "../../data/curve";
+
+// One percentage point is the same height all along the line.
+const PP = 19;
+const STEP = 166;
+const LEFT = 36;
+const TOP = 52;
+const WIDTH = 1080;
+
+const best = Math.max(...curve.map((c) => c.pass));
+const marks = curve.map((c, i) => ({ ...c, x: LEFT + STEP * i, y: TOP + (best - c.pass) * PP }));
+const last = marks.length - 1;
+const fell = marks[last];
+const path = (from: number, to: number) =>
+    marks
+        .slice(from, to + 1)
+        .map((m) => `${m.x},${m.y}`)
+        .join(" ");
+const NAMES = fell.y + 62;
+const HEIGHT = NAMES + 34;
+---
+
+<Card title="Card: Report No. 1" section="Anumana Report No. 1" address="nodelike.com/research">
+    <h1 class="title">Qwen4-35B-A3B: flat to 3 bits, <span>then it breaks.</span></h1>
+
+    <svg class="curve" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width={WIDTH} height={HEIGHT} role="img" aria-label="Overall pass@1 at six weight precisions">
+        <polyline class="held" points={path(0, last - 1)}></polyline>
+        <polyline class="fell" points={path(last - 1, last)}></polyline>
+        {
+            marks.map((m, i) => (
+                <g class:list={{ broke: i === last }}>
+                    <circle cx={m.x} cy={m.y} r={i === last ? 10 : 7.5} />
+                    {i === last ? (
+                        <text class="value" x={m.x + 28} y={m.y + 21}>
+                            {m.pass.toFixed(1)}%
+                        </text>
+                    ) : (
+                        <text class="value" x={m.x} y={m.y - 21} text-anchor="middle">
+                            {m.pass.toFixed(1)}
+                        </text>
+                    )}
+                    <text class="name" x={m.x} y={NAMES} text-anchor="middle">
+                        {m.label}
+                    </text>
+                    <text class="bits" x={m.x} y={NAMES + 27} text-anchor="middle">
+                        {m.bpw} bpw
+                    </text>
+                </g>
+            ))
+        }
+    </svg>
+
+    <p class="foot">
+        <span>{verifiedRuns.toLocaleString("en-US")} sandbox-verified runs</span>
+        <span>128K KV sweep</span>
+        <span>zero LLM judges</span>
+    </p>
+</Card>
+
+<style>
+    .title {
+        position: absolute;
+        inset: 116px 60px auto;
+        font-size: 67px;
+        font-weight: 300;
+        line-height: 1.04;
+        letter-spacing: -0.03em;
+        text-wrap: wrap;
+    }
+
+    .title span {
+        display: block;
+        color: var(--brass);
+    }
+
+    .curve {
+        position: absolute;
+        top: 282px;
+        left: 60px;
+        overflow: visible;
+    }
+
+    polyline {
+        fill: none;
+        stroke-width: 5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .held {
+        stroke: var(--fg);
+    }
+
+    .fell {
+        stroke: var(--brass);
+    }
+
+    circle {
+        fill: var(--fg);
+        stroke: var(--basalt);
+        stroke-width: 3;
+    }
+
+    /* As in Fig. 2 of the home page: the scores in the serif, the formats they belong to in mono. */
+    .value {
+        font-family: var(--serif);
+        font-size: 36px;
+        font-weight: 360;
+        letter-spacing: -0.025em;
+        font-variant-numeric: lining-nums tabular-nums;
+        fill: var(--fg);
+    }
+
+    .name {
+        font-family: var(--mono);
+        font-size: 19px;
+        font-weight: 480;
+        fill: var(--fg);
+    }
+
+    .bits {
+        font-family: var(--mono);
+        font-size: 16px;
+        font-weight: 400;
+        fill: var(--dim);
+    }
+
+    .broke circle {
+        fill: var(--brass);
+    }
+
+    .broke .value {
+        font-size: 68px;
+        font-weight: 340;
+        letter-spacing: -0.035em;
+        fill: var(--brass);
+    }
+
+    .broke .name {
+        fill: var(--brass);
+    }
+
+    .foot {
+        position: absolute;
+        inset: auto 60px 40px;
+        display: flex;
+        gap: 0.85em;
+        font-family: var(--sans);
+        font-size: 22px;
+        font-weight: 450;
+        line-height: 1;
+        letter-spacing: 0.006em;
+        color: var(--dim);
+    }
+
+    .foot span + span::before {
+        margin-right: 0.85em;
+        content: "\00b7";
+    }
+</style>

@@ -1,0 +1,55 @@
+---
+// A row of text links. Links that point at GitHub or Hugging Face carry that brand's mark.
+import BrandIcon from "./BrandIcon.astro";
+
+interface Props {
+    links: { label: string; href: string }[];
+}
+
+const { links } = Astro.props;
+
+const brands = { "github.com": "github", "huggingface.co": "huggingface" } as const;
+
+function brandOf(href: string) {
+    if (!URL.canParse(href)) return undefined;
+    const host = new URL(href).hostname.replace(/^www\./, "");
+    return host in brands ? brands[host as keyof typeof brands] : undefined;
+}
+
+const rows = links.map((link) => ({ ...link, brand: brandOf(link.href) }));
+---
+
+{
+    rows.map((l) => (
+        <a class:list={["link", { branded: l.brand }]} href={l.href}>
+            {l.brand && <BrandIcon name={l.brand} size={16} />}
+            <span>{l.label}</span>
+        </a>
+    ))
+}
+
+<style>
+    /* The mark sits outside the underline, so only the label is ruled. */
+    .branded {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        text-decoration: none;
+    }
+
+    .branded span {
+        text-decoration: underline;
+        text-decoration-color: var(--acc);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.26em;
+        transition: text-decoration-color 0.18s ease;
+    }
+
+    .branded:hover span {
+        text-decoration-color: currentColor;
+    }
+
+    .branded :global(svg) {
+        flex: none;
+    }
+</style>

@@ -41,13 +41,28 @@ Camera, light, and size for each plate are spelled out in `scripts/plates.mjs`. 
 
 ### Figures and cards
 
-A report's figure is drawn as a page, so that it shares the site's type and colour, and the report shows a print of it. `src/figures/quantcliff-qwen4-curve.astro` draws Fig. 1 of Report No. 1 from the numbers in `src/data/curve.ts`. The page is served only by `npm run dev`, at `/figures/quantcliff-qwen4-curve`. To reprint it, capture that page at 1200 x 675 and 2x, then save the PNG twice: as `src/assets/quantcliff-qwen4-curve.png` (the figure in the report) and as `public/images/quantcliff-qwen4-curve.png` (the report's social card).
+A report's figure is drawn as a page, so that it shares the site's type and colour, and the report shows a print of it. `src/figures/quantcliff-qwen4-curve.astro` draws Fig. 1 of Report No. 1 from the numbers in `src/data/curve.ts`. The page is served only by `npm run dev`, at `/figures/quantcliff-qwen4-curve`. To reprint it, capture that page at 1200 x 675 and 2x and save the PNG as `src/assets/quantcliff-qwen4-curve.png`.
 
-The home social card, `public/images/og-nodelike.jpg`, is a capture of the observatory hero at 1200 x 630 with the navigation links hidden. It predates the instrument hero and is due a reprint once the emblem is chosen.
+The social cards are drawn the same way, one page each in `src/figures/cards/`, on the layout `Card.astro`, which sets the emblem and wordmark at the head of every card. They are served only by `npm run dev`, under `/figures/cards/`:
+
+| Page | Print | Shared by |
+| --- | --- | --- |
+| `nodelike` | `public/images/og-nodelike.jpg` | `/` and any page that names no card of its own |
+| `report-01` | `public/images/og-report-01.jpg` | Report No. 1 (the overall curve, from `src/data/curve.ts`) |
+| `research` | `public/images/og-research.jpg` | `/research` |
+| `upstream` | `public/images/og-upstream.jpg` | `/upstream` (the engines, from the ledger snapshot, and no counts) |
+
+To reprint them, capture each page at 1200 x 630 and 2x with the Astro dev toolbar hidden, save the captures in one folder under the page's name (`nodelike.png`, `report-01.png`, and so on), and run:
+
+```sh
+npm run cards -- path/to/captures
+```
+
+It brings each capture down to 1200 x 630 and saves the JPEG in `public/images/`. A new card needs its page, its name in the `cards` list of `astro.config.mjs`, and its name in `scripts/cards.mjs`. A report names its card in frontmatter (`ogImage`, `ogImageAlt`, `ogImageWidth`, `ogImageHeight`); a page passes `image` and `imageAlt` to the `Base` layout.
 
 ### The emblem
 
-The header and footer carry a wordmark only. To add a mark, save it as `src/assets/emblem.svg` (one colour, `fill="currentColor"`, square `viewBox`). `src/components/Emblem.astro` picks it up and sets it beside the wordmark; nothing else needs to change.
+The mark is 03 Neural Loop: one line folded into an N, its return passing under the diagonal. `src/assets/emblem.svg` holds it as a single outline in `currentColor`, with no mask and no `id`, so it can stand inline more than once on a page and takes the colour of the ground it is on. Its `viewBox` is cropped to the mark. `src/components/Emblem.astro` sets it beside the wordmark in the header and the footer and at the head of every social card.
 
 ## Add a research report
 

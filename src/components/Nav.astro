@@ -59,13 +59,28 @@ const isCurrent = (href: string) => !href.includes("#") && (here === href || her
         background-size: 100% 1px;
     }
 
+    /* On a phone the mark, the name and three links share one line, so each gives a little. */
     @media (max-width: 26rem) {
         .bar {
+            gap: 0.75rem;
             padding-block: 1.35rem;
         }
 
         nav {
+            gap: 1rem;
             font-size: 0.875rem;
+        }
+    }
+
+    /* The narrowest screens cannot hold all five, so the mark steps out of the bar and the name
+       stands alone. The footer, which has the room, keeps it. */
+    @media (max-width: 22rem) {
+        .bar :global(.emblem) {
+            display: none;
+        }
+
+        nav {
+            font-size: 0.8125rem;
         }
     }
 </style>

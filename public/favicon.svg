@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0a0b0f"/><path d="M13 47h38V15z" fill="#d4ae5a"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<rect width="100" height="100" rx="21" fill="#0B0C0E"/>
+<mask id="fv-gap" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><rect x="-10" y="-10" width="120" height="120" fill="white"/><path d="M38.11,33.92 L61.89,66.08" stroke="black" stroke-width="19.775"/></mask><mask id="fv-flat" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><rect x="-10" y="9.375" width="120" height="81.25" fill="white"/></mask>
+<g fill="none" stroke="#F2EFE9" stroke-width="9.375">
+<g mask="url(#fv-flat)">
+<path mask="url(#fv-gap)" d="M23.4375,57.9375 L23.4375,65.9375 C23.4375,95.9375 42,74 50,50 C58,26 76.5625,4.0625 76.5625,34.0625 L76.5625,42.0625"/>
+<path d="M23.4375,65.9375 L23.4375,14.0625 L76.5625,85.9375 L76.5625,34.0625" stroke-linejoin="miter" stroke-miterlimit="8"/>
+</g>
+</g>
+</svg>

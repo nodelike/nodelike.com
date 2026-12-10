@@ -2,7 +2,7 @@
 import Base from "../layouts/Base.astro";
 import PageHead from "../components/PageHead.astro";
 import { ledgerCheckedAt, prUrl, statusLabel, upstream, type PrStatus } from "../data/upstream";
-import { capitalize, formatDate, numberWord, parseIsoDate, pluralize } from "../lib/format";
+import { capitalize, formatDate, numberWord, parseIsoDate, pluralize, tally } from "../lib/format";
 import { ledgerSignature } from "../lib/upstream-client";
 
 const order: PrStatus[] = ["merged", "approved", "open"];
@@ -11,18 +11,21 @@ const count = (status: PrStatus) => upstream.filter((pr) => pr.status === status
 const projects = new Set(upstream.map((pr) => pr.repo)).size;
 const engines = [...new Set(upstream.map((pr) => pr.engine))];
 const checked = formatDate(parseIsoDate(ledgerCheckedAt));
-const tally = `${count("merged")} merged, ${count("approved")} approved, ${count("open")} open`;
+// The tally names only the buckets that hold something: "three merged, eight open".
+const buckets = order.map((status): [number, string] => [count(status), status]);
 const sig = ledgerSignature(ledgerCheckedAt, upstream);
 // One string: expressions set side by side at the head of a slot lose the space between them.
 const lede =
     `${capitalize(numberWord(upstream.length))} ${pluralize(upstream.length, "pull request", "pull requests")} across ` +
     `${numberWord(projects)} open inference ${pluralize(projects, "project", "projects")}. ` +
-    `${capitalize(numberWord(count("merged")))} merged, ${numberWord(count("approved"))} approved, ${numberWord(count("open"))} open.`;
+    `${capitalize(tally(buckets))}.`;
 ---
 
 <Base
     title="Upstream"
-    description={`The Nodelike upstream ledger: ${upstream.length} pull requests across ${engines.join(", ")}. ${capitalize(tally)}.`}
+    image="/images/og-upstream.jpg"
+    imageAlt={`Upstream Engineering at Nodelike. Fixes sent back to the engines we measure, beside a ledger of their names: ${engines.join(", ")}.`}
+    description={`The Nodelike upstream ledger: ${upstream.length} pull requests across ${engines.join(", ")}. ${capitalize(tally(buckets, String))}.`}
 >
     <section class="band opening" data-tone="basalt">
         <div class="wrap">

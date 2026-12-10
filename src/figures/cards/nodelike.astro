@@ -1,0 +1,54 @@
+---
+// The home card: the hero as it stands, the gnomon cutting the two halves of what Nodelike is,
+// and the paving below left clear.
+import Card from "./Card.astro";
+import plate from "../../assets/plates/hero-wide.jpg";
+---
+
+<Card title="Card: Nodelike" tone="night" address="nodelike.com">
+    <img slot="plate" class="plate" src={plate.src} alt="" />
+    <h1 class="title">
+        <span class="west"><span>Independent</span> <span>AI systems studio.</span></span>{" "}
+        <span class="east"><span>Open</span> <span>inference lab.</span></span>
+    </h1>
+</Card>
+
+<style>
+    /* The plate is 2.2 to 1 and the card a little squarer, so it loses an edge of sky on each side. */
+    .plate {
+        position: absolute;
+        z-index: -1;
+        top: 0;
+        left: 50%;
+        width: auto;
+        max-width: none;
+        height: 100%;
+        transform: translateX(-50%);
+    }
+
+    .title {
+        position: absolute;
+        inset: 146px 60px auto;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 96px;
+        font-size: 68px;
+        font-weight: 290;
+        line-height: 1.03;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+    }
+
+    .title span span {
+        display: block;
+    }
+
+    .west {
+        justify-self: end;
+        text-align: right;
+    }
+
+    .east {
+        justify-self: start;
+    }
+</style>

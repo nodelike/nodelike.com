@@ -1,0 +1,51 @@
+---
+// The research card: Plate IV, the whole instrument at dusk, with the words in its open sky.
+import Card from "./Card.astro";
+import plate from "../../assets/plates/plate-instrument.jpg";
+---
+
+<Card title="Card: Research" tone="night" address="nodelike.com/research">
+    <img slot="plate" class="plate" src={plate.src} alt="" />
+    <h1 class="title">Anumana Research</h1>
+    <p class="line"><span>Open models measured end to end</span> <span>on hardware you own.</span></p>
+</Card>
+
+<style>
+    /* Set a tenth over size and hung from its left edge: the instrument moves right, out from
+       under the words, and all the card loses is empty terrace. */
+    .plate {
+        position: absolute;
+        z-index: -1;
+        top: -62px;
+        left: 0;
+        width: 1320px;
+        max-width: none;
+        height: auto;
+    }
+
+    .title {
+        position: absolute;
+        top: 128px;
+        left: 60px;
+        font-size: 80px;
+        font-weight: 290;
+        line-height: 1;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+    }
+
+    .line {
+        position: absolute;
+        top: 230px;
+        left: 62px;
+        font-size: 33px;
+        font-weight: 350;
+        line-height: 1.24;
+        letter-spacing: -0.012em;
+        color: color-mix(in srgb, var(--fg) 86%, transparent);
+    }
+
+    .line span {
+        display: block;
+    }
+</style>

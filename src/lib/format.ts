@@ -50,6 +50,13 @@ const WORDS = [
 export const numberWord = (n: number) =>
     Number.isInteger(n) && n >= 0 && n < WORDS.length ? WORDS[n] : String(n);
 
+/** A tally in running text, "three merged, eight open". A bucket with nothing in it is left out. */
+export const tally = (buckets: [count: number, label: string][], say: (n: number) => string = numberWord) =>
+    buckets
+        .filter(([count]) => count > 0)
+        .map(([count, label]) => `${say(count)} ${label}`)
+        .join(", ");
+
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const pluralize = (n: number, singular: string, plural: string) => (n === 1 ? singular : plural);

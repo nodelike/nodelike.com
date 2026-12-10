@@ -3,14 +3,18 @@ import { unified } from "@astrojs/markdown-remark";
 import { basaltBrass } from "./src/lib/shiki-basalt-brass.mjs";
 import { rehypeTables } from "./src/lib/rehype-tables.mjs";
 
-// Report figures are drawn as pages (src/figures) and shipped as prints of them,
-// so their routes exist only while developing.
+// Report figures and social cards are drawn as pages (src/figures) and shipped as prints of
+// them, so their routes exist only while developing.
+const cards = ["nodelike", "report-01", "research", "upstream"];
 const figures = {
     name: "figures",
     hooks: {
         "astro:config:setup": ({ command, injectRoute }) => {
             if (command !== "dev") return;
             injectRoute({ pattern: "/figures/quantcliff-qwen4-curve", entrypoint: "./src/figures/quantcliff-qwen4-curve.astro" });
+            for (const card of cards) {
+                injectRoute({ pattern: `/figures/cards/${card}`, entrypoint: `./src/figures/cards/${card}.astro` });
+            }
         },
     },
 };
