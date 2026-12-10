@@ -1,0 +1,119 @@
+---
+import BrandIcon from "./BrandIcon.astro";
+import Wordmark from "./Wordmark.astro";
+import { site } from "../data/site";
+
+const year = 2026;
+const founderHost = new URL(site.links.founder).host;
+---
+
+<footer class="foot" data-tone="night">
+    <div class="wrap">
+        <div class="top">
+            <div class="about">
+                <Wordmark />
+                <p>{site.tagline}</p>
+            </div>
+
+            <nav class="col" aria-label="Studio">
+                <h2 class="label">Studio</h2>
+                <a href={site.links.sikemux}>Sikemux</a>
+                <a href="https://github.com/nodelike/anumana">Anumana</a>
+                <a href="https://github.com/nodelike/QuantCliff-128K">QuantCliff-128K</a>
+            </nav>
+
+            <nav class="col" aria-label="Reading">
+                <h2 class="label">Reading</h2>
+                <a href="/research">Research</a>
+                <a href="/upstream">Upstream ledger</a>
+            </nav>
+
+            <div class="col">
+                <h2 class="label">Founder</h2>
+                <a href={site.links.founder}>{founderHost}</a>
+            </div>
+
+            <nav class="col" aria-label="Elsewhere">
+                <h2 class="label">Elsewhere</h2>
+                <a class="brand" href={site.links.github}><BrandIcon name="github" />GitHub</a>
+                <a class="brand" href={site.links.huggingface}><BrandIcon name="huggingface" />Hugging Face</a>
+                <a class="brand" href={site.links.x}><BrandIcon name="x" size={16} />X</a>
+            </nav>
+        </div>
+
+        <p class="legal">&copy; {year} Nodelike</p>
+    </div>
+</footer>
+
+<style>
+    .foot {
+        padding-block: clamp(4.5rem, 9vw, 7.5rem) 2.25rem;
+    }
+
+    .top {
+        display: grid;
+        grid-template-columns: minmax(0, 2.4fr) repeat(4, minmax(0, 1fr));
+        gap: 3rem 2rem;
+    }
+
+    .about p {
+        margin-top: 1.1rem;
+        max-width: 17rem;
+        font-size: 1.0625rem;
+        line-height: 1.45;
+        color: var(--dim);
+    }
+
+    .col {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.7rem;
+        font-family: var(--sans);
+        font-size: 0.9375rem;
+    }
+
+    .col h2 {
+        margin-bottom: 0.35rem;
+    }
+
+    .col a {
+        color: var(--fg);
+        transition: color 0.18s ease;
+    }
+
+    .col a:hover {
+        color: var(--acc);
+    }
+
+    .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.7rem;
+    }
+
+    .brand :global(svg) {
+        flex: none;
+        width: 1.25rem;
+        height: 1.125rem;
+    }
+
+    .legal {
+        margin-top: clamp(4rem, 9vw, 7rem);
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--line);
+        font-family: var(--sans);
+        font-size: 0.8125rem;
+        color: var(--dim);
+    }
+
+    @media (max-width: 60rem) {
+        .top {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .about {
+            grid-column: 1 / -1;
+        }
+    }
+</style>

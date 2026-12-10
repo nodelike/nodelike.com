@@ -1,0 +1,14 @@
+---
+interface Props {
+    no: string;
+    kind: string;
+}
+
+const { no, kind } = Astro.props;
+---
+
+<p class="chapter">
+    <span class="chapter-no">{no}</span>
+    <span class="chapter-rule" aria-hidden="true"></span>
+    <span>{kind}</span>
+</p>

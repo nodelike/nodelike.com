@@ -1,0 +1,198 @@
+---
+import Base from "../layouts/Base.astro";
+import PageHead from "../components/PageHead.astro";
+import { ledgerCheckedAt, prUrl, statusLabel, upstream, type PrStatus } from "../data/upstream";
+import { capitalize, formatDate, numberWord, parseIsoDate, pluralize } from "../lib/format";
+import { ledgerSignature } from "../lib/upstream-client";
+
+const order: PrStatus[] = ["merged", "approved", "open"];
+const groups = order.map((status) => ({ status, rows: upstream.filter((pr) => pr.status === status) })).filter((g) => g.rows.length > 0);
+const count = (status: PrStatus) => upstream.filter((pr) => pr.status === status).length;
+const projects = new Set(upstream.map((pr) => pr.repo)).size;
+const engines = [...new Set(upstream.map((pr) => pr.engine))];
+const checked = formatDate(parseIsoDate(ledgerCheckedAt));
+const tally = `${count("merged")} merged, ${count("approved")} approved, ${count("open")} open`;
+const sig = ledgerSignature(ledgerCheckedAt, upstream);
+// One string: expressions set side by side at the head of a slot lose the space between them.
+const lede =
+    `${capitalize(numberWord(upstream.length))} ${pluralize(upstream.length, "pull request", "pull requests")} across ` +
+    `${numberWord(projects)} open inference ${pluralize(projects, "project", "projects")}. ` +
+    `${capitalize(numberWord(count("merged")))} merged, ${numberWord(count("approved"))} approved, ${numberWord(count("open"))} open.`;
+---
+
+<Base
+    title="Upstream"
+    description={`The Nodelike upstream ledger: ${upstream.length} pull requests across ${engines.join(", ")}. ${capitalize(tally)}.`}
+>
+    <section class="band opening" data-tone="basalt">
+        <div class="wrap">
+            <PageHead over={`Ledger checked against GitHub on ${checked}`} title="Upstream">{lede}</PageHead>
+        </div>
+    </section>
+
+    <section class="band ledger" data-tone="basalt" data-upstream-ledger data-upstream-sig={sig}>
+        <div class="wrap">
+            {
+                groups.map((group) => (
+                    <section class="group" aria-labelledby={`group-${group.status}`}>
+                        <h2 id={`group-${group.status}`} class="chapter">
+                            <span class:list={["state", group.status]}>{statusLabel[group.status]}</span>
+                            <span class="chapter-rule" aria-hidden="true" />
+                            <span>{group.rows.length}</span>
+                        </h2>
+                        <ol>
+                            {group.rows.map((pr) => (
+                                <li>
+                                    <div class="where">
+                                        <p class="engine">{pr.engine}</p>
+                                        <a class="ref" href={prUrl(pr)}>
+                                            {pr.repo}#{pr.number}
+                                        </a>
+                                    </div>
+                                    <div class="what">
+                                        <h3>
+                                            <a href={prUrl(pr)}>{pr.title}</a>
+                                        </h3>
+                                        {pr.proof && <p class="proof">{pr.proof}</p>}
+                                    </div>
+                                    <p class="kind label">{pr.kind}</p>
+                                </li>
+                            ))}
+                        </ol>
+                    </section>
+                ))
+            }
+        </div>
+    </section>
+</Base>
+
+<style>
+    .opening {
+        padding-block: clamp(3rem, 7vw, 6rem) 0;
+    }
+
+    .ledger {
+        padding-top: clamp(4.5rem, 9vw, 7.5rem);
+    }
+
+    .group + .group {
+        margin-top: clamp(4rem, 8vw, 6.5rem);
+    }
+
+    .group h2 {
+        margin: 0;
+        line-height: 1.4;
+    }
+
+    .state {
+        font-family: var(--serif);
+        font-size: 1.375rem;
+        font-weight: 400;
+        letter-spacing: -0.01em;
+        color: var(--fg);
+    }
+
+    .state.merged {
+        color: var(--acc);
+    }
+
+    ol {
+        margin: 1rem 0 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: clamp(1.25rem, 2.4vw, 2.5rem);
+        row-gap: 0.75rem;
+        align-items: baseline;
+        padding-block: 1.9rem;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .where {
+        grid-column: 1 / span 3;
+    }
+
+    .engine {
+        font-size: 1.375rem;
+        line-height: 1.2;
+        letter-spacing: -0.012em;
+    }
+
+    .ref {
+        display: inline-block;
+        margin-top: 0.35rem;
+        font-family: var(--mono);
+        font-size: 0.75rem;
+        letter-spacing: -0.01em;
+        color: var(--dim);
+        overflow-wrap: anywhere;
+        transition: color 0.18s ease;
+    }
+
+    .ref:hover {
+        color: var(--acc);
+    }
+
+    .what {
+        grid-column: 4 / span 7;
+    }
+
+    .what h3 {
+        font-size: 1.25rem;
+        line-height: 1.3;
+        font-weight: 400;
+        letter-spacing: -0.008em;
+        text-wrap: pretty;
+    }
+
+    .what h3 a {
+        transition: color 0.18s ease;
+    }
+
+    .what h3 a:hover {
+        color: var(--acc);
+    }
+
+    .proof {
+        margin-top: 0.55rem;
+        max-width: 38rem;
+        font-family: var(--sans);
+        font-size: 0.875rem;
+        line-height: 1.5;
+        color: var(--dim);
+    }
+
+    .kind {
+        grid-column: 11 / -1;
+        text-align: right;
+    }
+
+    @media (max-width: 56rem) {
+        .where,
+        .what {
+            grid-column: 1 / -1;
+        }
+
+        .where {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: 0.2rem 1rem;
+        }
+
+        .kind {
+            grid-column: 1 / -1;
+            grid-row: 1;
+            text-align: left;
+        }
+    }
+</style>
+
+<script>
+    import { hydrateLedgerUpstream } from "../lib/upstream-client";
+    void hydrateLedgerUpstream();
+</script>

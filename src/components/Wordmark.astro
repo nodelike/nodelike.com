@@ -1,0 +1,28 @@
+---
+import Emblem from "./Emblem.astro";
+
+interface Props {
+    href?: string;
+}
+
+const { href = "/" } = Astro.props;
+---
+
+<a class="wordmark" href={href} aria-label="Nodelike, home">
+    <Emblem />
+    <span>Nodelike</span>
+</a>
+
+<style>
+    .wordmark {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5em;
+        font-family: var(--serif);
+        font-size: 1.4375rem;
+        font-weight: 420;
+        line-height: 1;
+        letter-spacing: -0.012em;
+        color: var(--fg);
+    }
+</style>

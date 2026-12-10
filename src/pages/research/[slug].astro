@@ -1,0 +1,402 @@
+---
+import { getCollection, render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import Plate from "../../components/Plate.astro";
+import { site } from "../../data/site";
+import { formatDate, isoDate, reportHref } from "../../lib/format";
+
+export async function getStaticPaths() {
+    const reports = await getCollection("reports", ({ data }) => !data.draft);
+    return reports.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props;
+const { data } = entry;
+const { Content } = await render(entry);
+
+// "Title (the fine print)" reads better as a title and a line beneath it.
+const rest = data.title.startsWith(data.shortTitle) ? data.title.slice(data.shortTitle.length).trim() : "";
+const subtitle = rest.replace(/^\((.*)\)$/, "$1");
+
+const url = new URL(reportHref(entry.id), site.url).href;
+const year = data.publishedAt.getUTCFullYear();
+const month = data.publishedAt.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }).toLowerCase();
+const bibKey = `nodelike${year}${entry.id.replace(/^\d+-/, "").split("-").slice(0, 2).join("")}`;
+// Kept as lines so each field can wrap under its own value.
+const bibtex = [
+    `@misc{${bibKey},`,
+    `  title        = {${data.title}},`,
+    `  author       = {{Nodelike} and {Anumana Research}},`,
+    `  year         = {${year}},`,
+    `  month        = ${month},`,
+    `  howpublished = {\\url{${url}}},`,
+    `  note         = {Anumana Report \\#${data.number}. Benchmark: ${data.benchmark}}`,
+    `}`,
+];
+
+const facts = [
+    { term: "Model", value: data.model, code: true },
+    { term: "Task runs", value: data.tasksRun },
+    { term: "Engines", value: data.engines.join(", ") },
+    { term: "Hardware", value: data.hardware.join(", ") },
+    { term: "Benchmark", value: data.benchmark },
+    { term: "Published", value: formatDate(data.publishedAt) },
+];
+
+// A true minus sign for the headline figures.
+const signed = (metric: string) => metric.replace(/^-/, "−");
+---
+
+<Base
+    title={data.shortTitle}
+    description={data.description}
+    type="article"
+    image={data.ogImage}
+    imageAlt={data.heroAlt}
+    imageWidth={data.ogImageWidth}
+    imageHeight={data.ogImageHeight}
+    publishedAt={data.publishedAt}
+    tags={data.tags}
+>
+    <article class="report" data-tone="basalt">
+        <header class="title-page wrap">
+            <p class="label">
+                <a class="link" href="/research">Anumana Research</a>
+                <span>Report No. {data.number}</span>
+                <time datetime={isoDate(data.publishedAt)}>{formatDate(data.publishedAt)}</time>
+            </p>
+            <h1 class="display">{data.shortTitle}</h1>
+            {subtitle && <p class="subtitle">{subtitle}</p>}
+            <p class="lede">{data.summary}</p>
+        </header>
+
+        <div class="wrap">
+            <Plate class="curve" src={data.hero} alt={data.heroAlt} no="Fig. 1" widths={[960, 1600, 2400]} sizes="(max-width: 82rem) 100vw, 78rem" loading="eager" quality={84}>
+                Overall and per-pillar pass@1 from BF16 to about 2.1 bpw (left), and the isolated 128K KV-cache sweep on fixed weights (right). Every
+                point is a sandbox-verified run.
+            </Plate>
+        </div>
+
+        <div class="column">
+            <dl class="facts-list">
+                {
+                    facts.map((fact) => (
+                        <div>
+                            <dt>{fact.term}</dt>
+                            <dd>{fact.code ? <code>{fact.value}</code> : fact.value}</dd>
+                        </div>
+                    ))
+                }
+                <div>
+                    <dt>Artifacts</dt>
+                    <dd class="artifacts">
+                        {data.links.map((l) => <a class="link" href={l.href}>{l.label}</a>)}
+                    </dd>
+                </div>
+            </dl>
+
+            <section class="findings" aria-labelledby="findings-title">
+                <h2 id="findings-title" class="label">Findings</h2>
+                <ol>
+                    {
+                        data.findings.map((f) => (
+                            <li class:list={{ cliff: f.tone === "cliff" }}>
+                                <p class="metric">{signed(f.metric)}</p>
+                                <div>
+                                    <h3>{f.label}</h3>
+                                    <p>{f.detail}</p>
+                                </div>
+                            </li>
+                        ))
+                    }
+                </ol>
+            </section>
+
+            <div class="prose">
+                <Content />
+            </div>
+
+            <section class="cite" aria-labelledby="cite-title">
+                <h2 id="cite-title">Cite this report</h2>
+                <pre class="bib" data-copy data-language="bibtex"><code>{bibtex.map((line) => <span>{`${line}\n`}</span>)}</code></pre>
+            </section>
+
+            <p class="back"><a class="link" href="/research">All research</a></p>
+        </div>
+    </article>
+</Base>
+
+<script>
+    // Every code block gets a slim bar naming its language, with a quiet Copy
+    // button. The bar sits above the scrolling block, so it never covers a line
+    // and stays put when a long command is scrolled sideways.
+    const LANGUAGES: Record<string, string> = { bash: "Shell", sh: "Shell", bibtex: "BibTeX", json: "JSON", python: "Python" };
+    for (const pre of document.querySelectorAll<HTMLElement>(".prose pre, pre[data-copy]")) {
+        const frame = document.createElement("div");
+        frame.className = "code";
+        pre.replaceWith(frame);
+        const bar = document.createElement("div");
+        bar.className = "code-bar";
+        const language = pre.dataset.language ?? "";
+        const name = document.createElement("span");
+        name.textContent = LANGUAGES[language] ?? language;
+        bar.append(name);
+        frame.append(bar, pre);
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "copy";
+        button.textContent = "Copy";
+        button.addEventListener("click", async () => {
+            const text = (pre.querySelector("code") ?? pre).textContent ?? "";
+            try {
+                await navigator.clipboard.writeText(text.trimEnd());
+                button.textContent = "Copied";
+                button.dataset.done = "";
+            } catch {
+                button.textContent = "Press Cmd+C";
+                const range = document.createRange();
+                range.selectNodeContents(pre);
+                getSelection()?.removeAllRanges();
+                getSelection()?.addRange(range);
+            }
+            setTimeout(() => {
+                button.textContent = "Copy";
+                delete button.dataset.done;
+            }, 1800);
+        });
+        bar.append(button);
+    }
+</script>
+
+<style>
+    .report {
+        padding-bottom: var(--band);
+    }
+
+    /* The title page */
+    .title-page {
+        padding-block: clamp(3rem, 8vw, 7rem) clamp(3rem, 6vw, 5rem);
+        text-align: center;
+    }
+
+    .title-page .label {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.3rem 1.5rem;
+    }
+
+    .title-page .display {
+        max-width: 13em;
+        margin: clamp(1.75rem, 3.5vw, 2.75rem) auto 0;
+        font-size: clamp(2.5rem, 6vw, 5.25rem);
+    }
+
+    .subtitle {
+        margin-top: 1.4rem;
+        font-size: clamp(1.25rem, 2vw, 1.625rem);
+        font-style: italic;
+        color: var(--dim);
+    }
+
+    .title-page .lede {
+        max-width: 31em;
+        margin: clamp(2rem, 4vw, 3rem) auto 0;
+        font-size: clamp(1.1875rem, 1.6vw, 1.375rem);
+        line-height: 1.5;
+        letter-spacing: 0;
+        font-weight: 400;
+    }
+
+    /* Fig. 1 is mounted on a dark mat, the way a print is. */
+    .report :global(.curve picture) {
+        display: block;
+        padding: clamp(0.5rem, 1.6vw, 1.5rem);
+        background: var(--night);
+    }
+
+    .report :global(.curve .caption) {
+        max-width: 44rem;
+    }
+
+    /* The reading column */
+    .column {
+        width: min(100% - 2 * var(--gutter), 43rem);
+        margin: clamp(3.5rem, 7vw, 6rem) auto 0;
+    }
+
+    .facts-list {
+        border-top: 1.5px solid var(--fg);
+    }
+
+    .facts-list > div {
+        display: grid;
+        grid-template-columns: 8.5rem minmax(0, 1fr);
+        gap: 1rem;
+        padding-block: 0.8rem;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .facts-list dt {
+        padding-top: 0.22rem;
+        font-family: var(--sans);
+        font-size: 0.8125rem;
+        font-weight: 450;
+        color: var(--dim);
+    }
+
+    .facts-list dd {
+        font-size: 1.0625rem;
+        line-height: 1.45;
+    }
+
+    .facts-list code {
+        font-size: 0.86em;
+    }
+
+    .artifacts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem 1.3rem;
+    }
+
+    /* Findings: three rows, not three cards. */
+    .findings {
+        margin-top: clamp(3.5rem, 7vw, 5.5rem);
+    }
+
+    .findings ol {
+        margin: 1.2rem 0 0;
+        padding: 0;
+        list-style: none;
+        border-top: 1px solid var(--line);
+    }
+
+    .findings li {
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        gap: 1.5rem;
+        align-items: baseline;
+        padding-block: 1.9rem;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .metric {
+        font-size: clamp(2.25rem, 5vw, 3.5rem);
+        font-weight: 300;
+        line-height: 1;
+        letter-spacing: -0.035em;
+        font-variant-numeric: lining-nums;
+        white-space: nowrap;
+    }
+
+    .cliff .metric {
+        color: var(--sig);
+    }
+
+    .findings h3 {
+        font-size: 1.375rem;
+        line-height: 1.2;
+        font-weight: 450;
+        letter-spacing: -0.01em;
+    }
+
+    .findings li div p {
+        margin-top: 0.55rem;
+        font-size: 1.0625rem;
+        line-height: 1.5;
+        color: var(--dim);
+    }
+
+    .prose {
+        margin-top: clamp(3.5rem, 7vw, 5.5rem);
+    }
+
+    /* Result tables with many columns step outside the reading column. */
+    .prose :global(.tbl:has(th:nth-child(6))) {
+        width: min(100vw - 2 * var(--gutter), 78rem);
+        margin-left: 50%;
+        transform: translateX(-50%);
+    }
+
+    .report :global(.code) {
+        margin-block: 1.3em;
+        background: var(--code-block);
+        border-radius: 2px;
+    }
+
+    .report :global(.code-bar) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.6rem 0.65rem 0 1.5rem;
+        font: 500 0.75rem/1 var(--sans);
+        letter-spacing: 0.01em;
+        color: var(--dim);
+    }
+
+    .report :global(.code pre) {
+        margin: 0;
+        padding-top: 0.85rem;
+    }
+
+    .cite {
+        margin-top: clamp(4rem, 8vw, 6rem);
+        padding-top: 2.2rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .cite h2 {
+        font-size: clamp(1.75rem, 3.1vw, 2.375rem);
+        font-weight: 350;
+    }
+
+    .cite :global(.code) {
+        margin-top: 1.5rem;
+    }
+
+    .bib {
+        margin: 0;
+        padding: 1.3rem 1.5rem;
+        font-size: 0.8125rem;
+        line-height: 1.7;
+    }
+
+    /* A long field wraps under its own value, not back to the margin. */
+    .bib span {
+        display: block;
+        padding-left: 17ch;
+        text-indent: -17ch;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .back {
+        margin-top: clamp(3.5rem, 7vw, 5rem);
+        font-family: var(--sans);
+        font-size: 0.9375rem;
+        font-weight: 450;
+    }
+
+    @media (max-width: 36rem) {
+        .bib {
+            padding-inline: 1.1rem;
+        }
+
+        .bib span {
+            padding-left: 4ch;
+            text-indent: -4ch;
+        }
+
+        .facts-list > div {
+            grid-template-columns: 1fr;
+            gap: 0.2rem;
+        }
+
+        .findings li {
+            grid-template-columns: 1fr;
+            gap: 0.9rem;
+        }
+    }
+</style>

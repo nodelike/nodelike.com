@@ -1,0 +1,22 @@
+---
+// The slot for the Nodelike emblem. Save the chosen mark as src/assets/emblem.svg
+// (one colour, fill="currentColor", square viewBox) and it appears beside the
+// wordmark in the header and footer. Until then the wordmark stands alone.
+const marks = import.meta.glob<string>("../assets/emblem.svg", { query: "?raw", import: "default", eager: true });
+const svg = Object.values(marks)[0];
+---
+
+{svg && <span class="emblem" aria-hidden="true" set:html={svg} />}
+
+<style>
+    .emblem {
+        display: inline-flex;
+        width: 1.2em;
+        height: 1.2em;
+    }
+
+    .emblem :global(svg) {
+        width: 100%;
+        height: 100%;
+    }
+</style>

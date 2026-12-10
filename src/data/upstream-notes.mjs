@@ -1,0 +1,59 @@
+// Optional editorial overrides keyed by "owner/repo#number" (canonical repo casing).
+// Any new PR not listed here still appears automatically using GitHub metadata.
+export const UPSTREAM_NOTES = {
+    "turboderp-org/exllamav3#713": {
+        kind: "Feature",
+        title: "DFlash2 speculative decoding on looped targets (Inkling 2 Mini) plus selector_softcap_mode",
+        proof: "1.62x decode at c1 (50.04 to 80.94 tok/s) on L4; 61/61 CUDA tests",
+    },
+    "vllm-project/vllm#73244": {
+        kind: "Fix",
+        title: "Defer TritonExperts activation quant under DP without EP (FP8/INT8 MoE + LoRA startup crash)",
+        proof: "5 regression tests fail on base, all pass on fix",
+    },
+    "flashinfer-ai/flashinfer#10662": {
+        kind: "Fix",
+        title: "Missing __syncwarp() in attention output writeback (prefill, persistent, MLA, MLA Hopper)",
+        proof: "racecheck hazards 56 to 0, bitwise-identical output on SM89",
+    },
+    "flashinfer-ai/flashinfer#10663": {
+        kind: "Fix",
+        title: "Skip private MemPool in _get_stream_cache_buf under cudaMallocAsync",
+        proof: "RuntimeError removed; eager + CUDA graph capture tests pass on SM89",
+    },
+    "sgl-project/sglang#56900": {
+        kind: "Fix",
+        title: "Gemma 4 vision: honor padding mask on varlen attention backends",
+        proof: "cos vs sdpa 0.741 to 0.99999, padding leak 3.47 to 0 on L4",
+    },
+    "ml-explore/mlx-lm#2163": {
+        kind: "Fix",
+        title: "qwen4_exp: protect control gates, QSA indexer, and hyper-connection mixers in quant_predicate",
+        proof: "Prevents low-bit collapse for +0.63% size at 4-bit (+187 MiB)",
+    },
+    "ggml-org/llama.cpp#34254": {
+        kind: "Fix",
+        title: "DFlash: load and apply optional attention biases",
+        proof: "Loads 123/123 tensors (was 91); 1.29x decode on M5 Metal, exact greedy match",
+    },
+    "jundot/omlx#6286": {
+        kind: "Perf",
+        title: "MoE offload: two-tier Zipfian expert slot cache and anti-inversion prefill",
+        proof: "~40% fewer decode NVMe misses; +10.4% cold, +20.9% warm decode on M5 32GB",
+    },
+    "jundot/omlx#6236": {
+        kind: "Fix",
+        title: "Tool calling: ignore quoted <function= markers in prose",
+        proof: "HTTP 500 removed; 1,746 passed, 0 failed; linear time on adversarial input",
+    },
+    "turboderp-org/exllamav3#722": {
+        kind: "Feature",
+        title: "NanbeigeForCausalLM looped transformer and looped DFlash2 support",
+        proof: "3.19x decode at c1 (16.89 to 53.95 tok/s); 768/768 greedy-exact at c3 on L4",
+    },
+    "sybil-solutions/local-ai-registry#685": {
+        kind: "Recipe",
+        title: "apple-m5-32gb: Qwen4-35B-A3B oQ3e-mtp at 128K on oMLX 0.8.6rc1",
+        proof: "6/6 lab gates; 46.8 tok/s decode, 927 tok/s cold prefill at 106K",
+    },
+};

@@ -1,0 +1,59 @@
+---
+// Fig. 1: one chief, five worktrees, one main line. Drawn as a ruled diagram
+// so it prints the way an engraved figure would.
+const tracks = [
+    { y: 62, commits: [226, 292, 364] },
+    { y: 126, commits: [250, 338] },
+    { y: 190, commits: [214, 276, 330, 384] },
+    { y: 254, commits: [262, 352] },
+    { y: 318, commits: [232, 304, 372] },
+];
+const path = (y: number) => `M36 190C120 190 110 ${y} 190 ${y}H400C480 ${y} 470 190 524 190`;
+---
+
+<svg viewBox="0 0 560 380" role="img" aria-labelledby="fig-worktrees-title" fill="none">
+    <title id="fig-worktrees-title">One line leaves a chief agent, splits into five parallel worktrees carrying commits, and joins again at main.</title>
+    <g class="lines">
+        {tracks.map((t) => <path d={path(t.y)} />)}
+    </g>
+    <g class="commits">
+        {tracks.flatMap((t) => t.commits.map((x) => <circle cx={x} cy={t.y} r="3.6" />))}
+    </g>
+    <circle class="chief" cx="36" cy="190" r="6" />
+    <circle class="main" cx="524" cy="190" r="6" />
+    <g class="words">
+        <text x="36" y="224" text-anchor="middle">chief</text>
+        <text x="524" y="224" text-anchor="middle">main</text>
+        <text x="295" y="26" text-anchor="middle">isolated worktrees</text>
+    </g>
+</svg>
+
+<style>
+    .lines path {
+        stroke: var(--fg);
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+    }
+
+    .commits circle {
+        fill: var(--bg);
+        stroke: var(--fg);
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+    }
+
+    .chief {
+        fill: var(--acc);
+    }
+
+    .main {
+        fill: var(--fg);
+    }
+
+    .words text {
+        font-family: var(--sans);
+        font-size: 13px;
+        letter-spacing: 0.01em;
+        fill: var(--dim);
+    }
+</style>

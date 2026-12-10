@@ -1,0 +1,216 @@
+---
+import { getCollection } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import PageHead from "../../components/PageHead.astro";
+import Plate from "../../components/Plate.astro";
+import { inProgress } from "../../data/projects";
+import { formatDate, isoDate, reportHref } from "../../lib/format";
+
+const reports = (await getCollection("reports", ({ data }) => !data.draft)).sort((a, b) => b.data.number - a.data.number);
+---
+
+<Base
+    title="Research"
+    description="Anumana reports from Nodelike: quantization cliffs, 128K KV-cache retention, and serving recipes for open models on consumer hardware, each with its harness, traces, and commands."
+>
+    <section class="band opening" data-tone="basalt">
+        <div class="wrap top">
+            <PageHead over="Anumana, the inference lab" title="Research">
+                One model at a time, measured end to end. Each report comes with its harness, its raw traces, and the commands to run it again.
+            </PageHead>
+            <Plate
+                class="instrument"
+                src="plate-instrument"
+                no="Plate IV"
+                widths={[720, 1200, 1800, 2400]}
+                sizes="(max-width: 56rem) 100vw, 46vw"
+                loading="eager"
+                alt="The whole sundial at dusk, seen from one corner: the stair climbing the long triangular wall to its pavilion, the curved hour scales on either side, all lit in brass on a stepped basalt terrace."
+            >
+                The whole instrument, at dusk.
+            </Plate>
+        </div>
+    </section>
+
+    <section class="band list" data-tone="basalt">
+        <div class="wrap">
+            <p class="chapter"><span>Published</span><span class="chapter-rule" aria-hidden="true"></span><span>{reports.length} of {reports.length + inProgress.length}</span></p>
+            <ol class="reports">
+                {
+                    reports.map((entry) => (
+                        <li>
+                            <a class="report" href={reportHref(entry.id)}>
+                                <p class="no">
+                                    No. <span>{entry.data.number}</span>
+                                </p>
+                                <div class="what">
+                                    <h2>{entry.data.shortTitle}</h2>
+                                    <p class="desc">{entry.data.description}</p>
+                                    <p class="label meta">
+                                        <time datetime={isoDate(entry.data.publishedAt)}>{formatDate(entry.data.publishedAt)}</time>
+                                        <span>{entry.data.model}</span>
+                                        <span>{entry.data.benchmark}</span>
+                                    </p>
+                                </div>
+                                <Plate class="thumb" src={entry.data.hero} alt="" widths={[480, 800, 1200]} sizes="(max-width: 56rem) 100vw, 30vw" quality={80} />
+                            </a>
+                        </li>
+                    ))
+                }
+            </ol>
+
+            <p class="chapter next"><span>In preparation</span><span class="chapter-rule" aria-hidden="true"></span><span>{inProgress.length} studies</span></p>
+            <ul class="coming">
+                {
+                    inProgress.map((item) => (
+                        <li>
+                            <h2>{item.model}</h2>
+                            <p>{item.study}</p>
+                        </li>
+                    ))
+                }
+            </ul>
+        </div>
+    </section>
+</Base>
+
+<style>
+    .opening {
+        padding-block: clamp(3rem, 7vw, 6rem) 0;
+    }
+
+    .top {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: clamp(1.25rem, 2.4vw, 2.5rem);
+        row-gap: 3.5rem;
+        align-items: end;
+    }
+
+    .top > :global(.page-head) {
+        grid-column: 1 / span 6;
+        padding-bottom: 2.4rem;
+    }
+
+    .top > :global(.instrument) {
+        grid-column: 7 / -1;
+    }
+
+    .list {
+        padding-top: clamp(5rem, 10vw, 8.5rem);
+    }
+
+    .reports,
+    .coming {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .report {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: clamp(1.25rem, 2.4vw, 2.5rem);
+        row-gap: 2rem;
+        align-items: start;
+        padding-block: clamp(2.5rem, 5vw, 4rem);
+    }
+
+    .no {
+        grid-column: 1 / span 2;
+        font-size: 1.0625rem;
+        color: var(--dim);
+    }
+
+    .no span {
+        display: block;
+        margin-top: 0.1em;
+        font-size: clamp(3.5rem, 7vw, 6rem);
+        font-weight: 280;
+        line-height: 0.9;
+        letter-spacing: -0.04em;
+        color: var(--fg);
+    }
+
+    .what {
+        grid-column: 3 / span 6;
+    }
+
+    .what h2 {
+        font-size: clamp(1.875rem, 3.4vw, 2.75rem);
+        line-height: 1.08;
+        transition: color 0.18s ease;
+    }
+
+    .report:hover h2 {
+        color: var(--acc);
+    }
+
+    .desc {
+        margin-top: 1.25rem;
+        max-width: var(--measure);
+    }
+
+    .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem 1.4rem;
+        margin-top: 1.5rem;
+    }
+
+    .report > :global(.thumb) {
+        grid-column: 10 / -1;
+        padding: 0.5rem;
+        background: var(--night);
+    }
+
+    .next {
+        margin-top: clamp(4rem, 9vw, 7rem);
+    }
+
+    .coming li {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: clamp(1.25rem, 2.4vw, 2.5rem);
+        row-gap: 0.4rem;
+        align-items: baseline;
+        padding-block: 1.6rem;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .coming h2 {
+        grid-column: 3 / span 4;
+        font-size: 1.5rem;
+        line-height: 1.2;
+        letter-spacing: -0.012em;
+    }
+
+    .coming p {
+        grid-column: 7 / -1;
+        color: var(--dim);
+    }
+
+    @media (max-width: 56rem) {
+        .top > :global(.page-head),
+        .top > :global(.instrument),
+        .no,
+        .what,
+        .report > :global(.thumb),
+        .coming h2,
+        .coming p {
+            grid-column: 1 / -1;
+        }
+
+        .top > :global(.page-head) {
+            padding-bottom: 0;
+        }
+
+        .no span {
+            display: inline;
+            font-size: inherit;
+            font-weight: inherit;
+            letter-spacing: 0;
+            color: inherit;
+        }
+    }
+</style>

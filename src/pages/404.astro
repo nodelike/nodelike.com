@@ -1,0 +1,68 @@
+---
+import Base from "../layouts/Base.astro";
+import Plate from "../components/Plate.astro";
+---
+
+<Base plateFirst title="Not found" description="This page is not part of nodelike.com.">
+    <section class="lost" data-tone="night">
+        <Plate class="back film-over" src="plate-gnomon" alt="" sizes="max(100vw, 200vh)" loading="eager" />
+        <div class="words">
+            <p class="label">404</p>
+            <h1 class="display">Nothing was measured here.</h1>
+            <p class="links">
+                <a class="link" href="/">Back to the studio</a>
+                <a class="link" href="/research">Research</a>
+            </p>
+        </div>
+    </section>
+</Base>
+
+<style>
+    .lost {
+        position: relative;
+        display: grid;
+        align-items: start;
+        min-height: 100svh;
+        overflow: hidden;
+        isolation: isolate;
+    }
+
+    .lost :global(.back),
+    .lost :global(.back img) {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        object-fit: cover;
+        object-position: 20% 50%;
+    }
+
+    /* Upright screens: the words keep the dark above, the instrument stands below them. */
+    @media (max-aspect-ratio: 3/4) {
+        .lost :global(.back) {
+            top: auto;
+            height: 60%;
+            -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24%);
+            mask-image: linear-gradient(to bottom, transparent, #000 24%);
+        }
+
+        .lost :global(.back img) {
+            object-position: 62% 50%;
+        }
+    }
+
+    .words {
+        padding: 24svh var(--gutter) 0;
+    }
+
+    .words .display {
+        margin-top: 1rem;
+        max-width: 9em;
+    }
+
+    .words .links {
+        margin-top: 2.25rem;
+    }
+</style>

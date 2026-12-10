@@ -1,0 +1,104 @@
+{
+    "checkedAt": "2026-12-10",
+    "prs": [
+        {
+            "repo": "ggml-org/llama.cpp",
+            "number": 34254,
+            "engine": "llama.cpp",
+            "kind": "Fix",
+            "title": "DFlash: load and apply optional attention biases",
+            "proof": "Loads 123/123 tensors (was 91); 1.29x decode on M5 Metal, exact greedy match",
+            "status": "merged"
+        },
+        {
+            "repo": "vllm-project/vllm",
+            "number": 73244,
+            "engine": "vLLM",
+            "kind": "Fix",
+            "title": "Defer TritonExperts activation quant under DP without EP (FP8/INT8 MoE + LoRA startup crash)",
+            "proof": "5 regression tests fail on base, all pass on fix",
+            "status": "merged"
+        },
+        {
+            "repo": "turboderp-org/exllamav3",
+            "number": 713,
+            "engine": "ExLlamaV3",
+            "kind": "Feature",
+            "title": "DFlash2 speculative decoding on looped targets (Inkling 2 Mini) plus selector_softcap_mode",
+            "proof": "1.62x decode at c1 (50.04 to 80.94 tok/s) on L4; 61/61 CUDA tests",
+            "status": "merged"
+        },
+        {
+            "repo": "turboderp-org/exllamav3",
+            "number": 722,
+            "engine": "ExLlamaV3",
+            "kind": "Feature",
+            "title": "NanbeigeForCausalLM looped transformer and looped DFlash2 support",
+            "proof": "3.19x decode at c1 (16.89 to 53.95 tok/s); 768/768 greedy-exact at c3 on L4",
+            "status": "open"
+        },
+        {
+            "repo": "flashinfer-ai/flashinfer",
+            "number": 10663,
+            "engine": "FlashInfer",
+            "kind": "Fix",
+            "title": "Skip private MemPool in _get_stream_cache_buf under cudaMallocAsync",
+            "proof": "RuntimeError removed; eager + CUDA graph capture tests pass on SM89",
+            "status": "open"
+        },
+        {
+            "repo": "flashinfer-ai/flashinfer",
+            "number": 10662,
+            "engine": "FlashInfer",
+            "kind": "Fix",
+            "title": "Missing __syncwarp() in attention output writeback (prefill, persistent, MLA, MLA Hopper)",
+            "proof": "racecheck hazards 56 to 0, bitwise-identical output on SM89",
+            "status": "open"
+        },
+        {
+            "repo": "sgl-project/sglang",
+            "number": 56900,
+            "engine": "SGLang",
+            "kind": "Fix",
+            "title": "Gemma 4 vision: honor padding mask on varlen attention backends",
+            "proof": "cos vs sdpa 0.741 to 0.99999, padding leak 3.47 to 0 on L4",
+            "status": "open"
+        },
+        {
+            "repo": "ml-explore/mlx-lm",
+            "number": 2163,
+            "engine": "mlx-lm",
+            "kind": "Fix",
+            "title": "qwen4_exp: protect control gates, QSA indexer, and hyper-connection mixers in quant_predicate",
+            "proof": "Prevents low-bit collapse for +0.63% size at 4-bit (+187 MiB)",
+            "status": "open"
+        },
+        {
+            "repo": "jundot/omlx",
+            "number": 6286,
+            "engine": "oMLX",
+            "kind": "Perf",
+            "title": "MoE offload: two-tier Zipfian expert slot cache and anti-inversion prefill",
+            "proof": "~40% fewer decode NVMe misses; +10.4% cold, +20.9% warm decode on M5 32GB",
+            "status": "open"
+        },
+        {
+            "repo": "jundot/omlx",
+            "number": 6236,
+            "engine": "oMLX",
+            "kind": "Fix",
+            "title": "Tool calling: ignore quoted <function= markers in prose",
+            "proof": "HTTP 500 removed; 1,746 passed, 0 failed; linear time on adversarial input",
+            "status": "open"
+        },
+        {
+            "repo": "sybil-solutions/local-ai-registry",
+            "number": 685,
+            "engine": "local-ai-registry",
+            "kind": "Recipe",
+            "title": "apple-m5-32gb: Qwen4-35B-A3B oQ3e-mtp at 128K on oMLX 0.8.6rc1",
+            "proof": "6/6 lab gates; 46.8 tok/s decode, 927 tok/s cold prefill at 106K",
+            "status": "open"
+        }
+    ]
+}

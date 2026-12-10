@@ -1,0 +1,568 @@
+---
+// Fig. 1 of Report No. 1, drawn as a page so that it is set in the site's own type and
+// colours. The page exists only under `npm run dev` (see astro.config.mjs). The report and
+// its social card show a print of it: a 1200 x 675 capture at 2x, saved as
+// src/assets/quantcliff-qwen4-curve.png and public/images/quantcliff-qwen4-curve.png.
+import "@fontsource-variable/newsreader/opsz.css";
+import "@fontsource-variable/newsreader/opsz-italic.css";
+import "@fontsource-variable/geist/wght.css";
+import "@fontsource-variable/geist-mono/wght.css";
+import "../styles/global.css";
+import { kvSweep, points, suites, verifiedRuns } from "../data/curve";
+
+// What the report concludes for each row: the point that breaks, and the verdict beside it.
+const findings: Record<string, { breaks?: number; verdict: [string, string] }> = {
+    overall: { breaks: 5, verdict: ["−5.0 pp", "at 2.1 bpw"] },
+    precision_code: { breaks: 5, verdict: ["−7.3 pp", "at 2.1 bpw"] },
+    kv128k_repo: { verdict: ["Flat", "all six points"] },
+    tool_recovery: { breaks: 5, verdict: ["−5.3 pp", "at 2.1 bpw"] },
+    spec_decode_suite: { breaks: 3, verdict: ["−75% rel", "at UD-Q4_K_M"] },
+};
+
+// One percentage point is the same height everywhere on the sheet.
+const PP = 2.4;
+const signed = (delta: number) => `${delta < 0 ? "−" : "+"}${Math.abs(delta).toFixed(1)} pp`;
+
+// The weight curve: a label column, six weight points, a verdict column.
+const WIDTH = 716;
+const LABEL = 148;
+const COLUMN = 78;
+const HEAD = 54;
+const VERDICT = LABEL + COLUMN * points.length + 18;
+const cx = (i: number) => LABEL + COLUMN * i + COLUMN / 2;
+
+let cursor = HEAD;
+const rows = suites.map((suite) => {
+    const { breaks, verdict } = findings[suite.id] ?? { verdict: ["", ""] };
+    const high = Math.max(...suite.pass);
+    const low = Math.min(...suite.pass);
+    // A value sits above its point, unless the line has just fallen into it: then it hangs below.
+    const hangs = suite.pass.map((value, i) => i > 0 && suite.pass[i - 1] - value > 4 && (i === suite.pass.length - 1 || value <= suite.pass[i + 1]));
+    const span = (high - low) * PP;
+    const above = 19;
+    const below = hangs.some(Boolean) ? 22 : 12;
+    const height = Math.max(52, Math.ceil(span + above + below));
+    const top = cursor + above + (height - span - above - below) / 2;
+    const marks = suite.pass.map((value, i) => ({ x: cx(i), y: top + (high - value) * PP, value, broke: i === breaks, below: hangs[i] }));
+    const row = { suite, verdict, marks, y: cursor, height, broke: breaks !== undefined };
+    cursor += height;
+    return row;
+});
+const FOOT = cursor;
+const HEIGHT = FOOT + 34;
+const last = points.length - 1;
+
+// The 64K bucket as two strokes: where each cache starts with its default KV, and where it lands.
+const SLOPE = { width: 336, height: 90, from: 104, to: 226, top: 22 };
+const ceiling = Math.max(...kvSweep.flatMap((run) => run.bucket64k));
+const sy = (value: number) => SLOPE.top + (ceiling - value) * PP;
+---
+
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="robots" content="noindex" />
+        <title>Fig. 1, Report No. 1</title>
+    </head>
+    <body data-tone="night">
+        <figure class="sheet">
+            <header>
+                <p class="note"><span>QuantCliff-128K</span><span>Qwen4-35B-A3B</span><span>Six weight points and a KV-cache sweep</span></p>
+                <p class="note">Anumana Report No. 1</p>
+                <h1>Qwen4-35B-A3B holds flat down to 3-bit. Below 3-bit, and with a 4-bit KV cache, <em>it breaks.</em></h1>
+            </header>
+
+            <section class="weights">
+                <h2>Weight precision <i>pass@1 in percent, higher is better</i></h2>
+                <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width={WIDTH} height={HEIGHT} role="img" aria-label="pass@1 at six weight precisions, overall and for four suites">
+                    <line class="lintel" x1={cx(last) - COLUMN / 2} x2={cx(last) + COLUMN / 2} y1="0.75" y2="0.75"></line>
+                    <text class="tiny brass" x={cx(last)} y="14" text-anchor="middle">below 3 bits</text>
+                    {
+                        points.map((point, i) => (
+                            <>
+                                <text class="mono" x={cx(i)} y="30" text-anchor="middle">
+                                    {point.label}
+                                </text>
+                                <text class="mono small dim" x={cx(i)} y="44" text-anchor="middle">
+                                    {point.bpw} bpw
+                                </text>
+                            </>
+                        ))
+                    }
+                    <line class="rule strong" x1="0" x2={WIDTH} y1={HEAD} y2={HEAD}></line>
+                    {
+                        rows.map((row, r) => (
+                            <g class:list={{ lead: r === 0 }}>
+                                <text class="name" x="0" y={row.y + row.height / 2 - 2}>
+                                    {row.suite.name}
+                                </text>
+                                <text class="mono small dim" x="0" y={row.y + row.height / 2 + 13}>
+                                    {r === 0 ? `all ${row.suite.tasks} tasks` : `${row.suite.id} (${row.suite.tasks})`}
+                                </text>
+                                <line class="baseline" x1={cx(0)} x2={cx(last)} y1={row.marks[0].y} y2={row.marks[0].y} />
+                                {row.marks.slice(1).map((mark, i) => (
+                                    <line class:list={["stroke", { brass: mark.broke }]} x1={row.marks[i].x} y1={row.marks[i].y} x2={mark.x} y2={mark.y} />
+                                ))}
+                                {row.marks.map((mark) => (
+                                    <>
+                                        <circle class:list={["dot", { brass: mark.broke }]} cx={mark.x} cy={mark.y} r={mark.broke ? 3.5 : 2.75} />
+                                        <text class:list={["mono value", { brass: mark.broke }]} x={mark.x} y={mark.below ? mark.y + 16 : mark.y - 8} text-anchor="middle">
+                                            {mark.value.toFixed(1)}
+                                        </text>
+                                    </>
+                                ))}
+                                <text class:list={["mono verdict", { brass: row.broke }]} x={VERDICT} y={row.y + row.height / 2 - 2}>
+                                    {row.verdict[0]}
+                                </text>
+                                <text class="sans small dim" x={VERDICT} y={row.y + row.height / 2 + 13}>
+                                    {row.verdict[1]}
+                                </text>
+                                <line class="rule" x1="0" x2={WIDTH} y1={row.y + row.height} y2={row.y + row.height} />
+                            </g>
+                        ))
+                    }
+                    <line class="gauge" x1="1" x2="1" y1={FOOT + 10} y2={FOOT + 10 + 10 * PP}></line>
+                    <text class="sans small dim" x="11" y={FOOT + 26}>10 pp, the same scale in every row</text>
+                    <line class="baseline" x1="222" x2="262" y1={FOOT + 22} y2={FOOT + 22}></line>
+                    <text class="sans small dim" x="272" y={FOOT + 26}>the BF16 baseline</text>
+                    <rect class="wash" x={cx(last) - COLUMN / 2} y="0" width={COLUMN} height={FOOT}></rect>
+                </svg>
+            </section>
+
+            <section class="cache">
+                <h2>128K KV-cache sweep</h2>
+                <p class="aside">The weights stay fixed and only the KV-cache dtype is swapped. 77 long-context tasks per run.</p>
+                <table>
+                    <thead>
+                        <tr>
+                            <td></td>
+                            {
+                                kvSweep.map((run, i) => (
+                                    <th class:list={{ fell: i === 1 }}>
+                                        <b>{run.kv}</b>
+                                        <i>{run.setup}</i>
+                                    </th>
+                                ))
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th>128K suite <i>77 tasks</i></th>
+                            {
+                                kvSweep.map((run, i) => (
+                                    <td class:list={{ fell: i === 1 }}>
+                                        <b>{run.suite[1].toFixed(1)}</b>
+                                        <i>{signed(run.suite[1] - run.suite[0])}</i>
+                                    </td>
+                                ))
+                            }
+                        </tr>
+                        <tr>
+                            <th>64K bucket <i>20 tasks</i></th>
+                            {
+                                kvSweep.map((run, i) => (
+                                    <td class:list={{ fell: i === 1, broke: i === 1 }}>
+                                        <b>{run.bucket64k[1].toFixed(1)}</b>
+                                        <i>{signed(run.bucket64k[1] - run.bucket64k[0])}</i>
+                                    </td>
+                                ))
+                            }
+                        </tr>
+                        <tr>
+                            <th>Decode <i>tok/s</i></th>
+                            {
+                                kvSweep.map((run, i) => (
+                                    <td class:list={{ fell: i === 1 }}>
+                                        <b>{run.tokps[1].toFixed(1)}</b>
+                                        <i>{run.speed}</i>
+                                    </td>
+                                ))
+                            }
+                        </tr>
+                    </tbody>
+                </table>
+                <p class="aside fine">Each change is against the same weights, default KV.</p>
+                <svg viewBox={`0 0 ${SLOPE.width} ${SLOPE.height}`} width={SLOPE.width} height={SLOPE.height} role="img" aria-label="The 64K bucket before and after each cache swap">
+                    {
+                        kvSweep.map((run, i) => (
+                            <>
+                                <line class:list={["stroke", { brass: i === 1 }]} x1={SLOPE.from} y1={sy(run.bucket64k[0])} x2={SLOPE.to} y2={sy(run.bucket64k[1])} />
+                                <circle class="dot" cx={SLOPE.from} cy={sy(run.bucket64k[0])} r="2.75" />
+                                <circle class:list={["dot", { brass: i === 1 }]} cx={SLOPE.to} cy={sy(run.bucket64k[1])} r={i === 1 ? 3.5 : 2.75} />
+                                <text class="mono value" x={SLOPE.from - 10} y={sy(run.bucket64k[0]) + 3.5} text-anchor="end">
+                                    {run.bucket64k[0].toFixed(1)}
+                                </text>
+                                <text class:list={["mono value", { brass: i === 1 }]} x={SLOPE.to + 11} y={sy(run.bucket64k[1]) + 3.5}>
+                                    {run.bucket64k[1].toFixed(1)}
+                                    <tspan class="sans small" dx="5">
+                                        {run.kv}
+                                    </tspan>
+                                </text>
+                            </>
+                        ))
+                    }
+                    <text class="sans small dim" x={SLOPE.from} y={SLOPE.height - 6} text-anchor="middle">default KV</text>
+                    <text class="sans small dim" x={SLOPE.to} y={SLOPE.height - 6} text-anchor="middle">swapped KV</text>
+                    <text class="sans small dim" x="0" y={sy(ceiling) + 3.5}>64K bucket</text>
+                </svg>
+            </section>
+
+            <footer>
+                <p class="note">
+                    QuantCliff-128K, Lite-300. {verifiedRuns.toLocaleString("en-US")} sandbox-verified runs, 0 infra errors. oQ3e-mtp ran on an M5 32GB under oMLX, every other point on
+                    a GCP G4 96GB.
+                </p>
+                <p class="mark">Nodelike</p>
+            </footer>
+        </figure>
+    </body>
+</html>
+
+<style>
+    :global(html),
+    :global(body) {
+        background: var(--night);
+    }
+
+    .sheet {
+        display: grid;
+        grid-template-columns: 716px 336px;
+        grid-template-rows: auto 1fr auto;
+        column-gap: 52px;
+        width: 1200px;
+        height: 675px;
+        margin: 0;
+        padding: 30px 48px 28px;
+        overflow: hidden;
+        font-family: var(--sans);
+        color: var(--fg);
+        background: var(--night);
+    }
+
+    p,
+    h1,
+    h2 {
+        margin: 0;
+    }
+
+    .note {
+        font-size: 11px;
+        line-height: 1.4;
+        font-weight: 450;
+        letter-spacing: 0.012em;
+        color: var(--dim);
+    }
+
+    .note span + span::before {
+        content: "/";
+        margin-inline: 0.85em;
+        opacity: 0.55;
+    }
+
+    header {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        padding-bottom: 17px;
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    h1 {
+        grid-column: 1 / -1;
+        max-width: 840px;
+        margin-top: 13px;
+        font-family: var(--serif);
+        font-size: 36px;
+        line-height: 1.14;
+        font-weight: 380;
+        letter-spacing: -0.018em;
+        text-wrap: balance;
+    }
+
+    h1 em {
+        font-style: normal;
+        color: var(--acc);
+    }
+
+    section {
+        padding-top: 16px;
+    }
+
+    .cache {
+        position: relative;
+    }
+
+    /* The hairline between the two halves of the sheet. */
+    .cache::before {
+        content: "";
+        position: absolute;
+        inset: 16px auto 6px -26px;
+        border-left: 1px solid var(--line);
+    }
+
+    h2 {
+        font-size: 12.5px;
+        line-height: 1.3;
+        font-weight: 520;
+        letter-spacing: 0.012em;
+    }
+
+    h2 i,
+    .aside {
+        font-family: var(--serif);
+        font-style: italic;
+        font-weight: 400;
+        letter-spacing: 0;
+        color: var(--dim);
+    }
+
+    h2 i {
+        margin-left: 0.7em;
+        font-size: 13.5px;
+    }
+
+    .aside {
+        margin-top: 7px;
+        font-size: 13.5px;
+        line-height: 1.36;
+    }
+
+    .aside.fine {
+        margin-top: 8px;
+        font-size: 12.5px;
+    }
+
+    svg {
+        display: block;
+        margin-top: 12px;
+        overflow: visible;
+    }
+
+    .cache svg {
+        margin-top: 10px;
+    }
+
+    text {
+        fill: var(--fg);
+    }
+
+    .mono {
+        font-family: var(--mono);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .sans {
+        font-family: var(--sans);
+        letter-spacing: 0.012em;
+    }
+
+    .small {
+        font-size: 10px;
+    }
+
+    .tiny {
+        font-family: var(--sans);
+        font-size: 9.5px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+    }
+
+    .name {
+        font-family: var(--serif);
+        font-size: 15.5px;
+        letter-spacing: -0.005em;
+    }
+
+    /* Values knock out whatever passes behind them. */
+    .value {
+        font-size: 10.5px;
+        fill: color-mix(in srgb, var(--fg) 82%, var(--night));
+        stroke: var(--night);
+        stroke-width: 3.5px;
+        stroke-linejoin: round;
+        paint-order: stroke fill;
+    }
+
+    .lead .value {
+        fill: var(--fg);
+    }
+
+    .verdict {
+        font-size: 13px;
+    }
+
+    .dim {
+        fill: var(--dim);
+    }
+
+    text.brass,
+    .lead text.brass {
+        fill: var(--acc);
+        font-weight: 600;
+    }
+
+    .wash {
+        fill: var(--acc);
+        opacity: 0.07;
+    }
+
+    .lintel {
+        stroke: var(--acc);
+        stroke-width: 1.5;
+    }
+
+    .rule {
+        stroke: var(--line);
+        stroke-width: 1;
+    }
+
+    .rule.strong {
+        stroke: var(--line-strong);
+    }
+
+    .baseline {
+        stroke: var(--dim);
+        stroke-width: 1;
+        stroke-dasharray: 0.1 5;
+        stroke-linecap: round;
+        opacity: 0.75;
+    }
+
+    .gauge {
+        stroke: var(--fg);
+        stroke-width: 2;
+    }
+
+    .stroke {
+        stroke: color-mix(in srgb, var(--fg) 66%, var(--night));
+        stroke-width: 1.25;
+        stroke-linecap: round;
+    }
+
+    .lead .stroke {
+        stroke: var(--fg);
+        stroke-width: 1.75;
+    }
+
+    .stroke.brass,
+    .lead .stroke.brass {
+        stroke: var(--acc);
+        stroke-width: 1.75;
+    }
+
+    .dot {
+        fill: var(--night);
+        stroke: color-mix(in srgb, var(--fg) 80%, var(--night));
+        stroke-width: 1.25;
+    }
+
+    .lead .dot {
+        stroke: var(--fg);
+    }
+
+    .dot.brass,
+    .lead .dot.brass {
+        fill: var(--acc);
+        stroke: var(--acc);
+    }
+
+    table {
+        width: 100%;
+        margin-top: 13px;
+        border-collapse: collapse;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    th,
+    td {
+        padding: 9px 0 9px 11px;
+        text-align: left;
+        vertical-align: baseline;
+        line-height: 1.2;
+        font-weight: 400;
+        border-bottom: 1px solid var(--line);
+    }
+
+    tr > :first-child {
+        width: 92px;
+        padding-left: 0;
+    }
+
+    tbody th {
+        font-family: var(--serif);
+        font-size: 15.5px;
+        line-height: 1.2;
+        letter-spacing: -0.005em;
+    }
+
+    th i,
+    td i {
+        display: block;
+        margin-top: 4px;
+        font-family: var(--mono);
+        font-size: 10px;
+        font-style: normal;
+        letter-spacing: 0;
+        color: var(--dim);
+    }
+
+    thead th b,
+    td b {
+        font-family: var(--mono);
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+    }
+
+    thead th b {
+        font-size: 12px;
+    }
+
+    thead th i {
+        font-family: var(--sans);
+        letter-spacing: 0.012em;
+    }
+
+    td b {
+        font-size: 17px;
+        line-height: 1;
+    }
+
+    /* The column that fell carries the same wash as the weight curve's last column. */
+    .fell {
+        background: color-mix(in srgb, var(--acc) 7%, transparent);
+    }
+
+    thead .fell {
+        box-shadow: inset 0 1.5px var(--acc);
+    }
+
+    thead .fell b,
+    td.fell i,
+    td.broke b {
+        color: var(--acc);
+    }
+
+    td.broke b {
+        font-weight: 600;
+    }
+
+    footer {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding-top: 11px;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .mark {
+        font-family: var(--serif);
+        font-size: 17px;
+        line-height: 1;
+        font-weight: 420;
+        letter-spacing: -0.012em;
+    }
+</style>

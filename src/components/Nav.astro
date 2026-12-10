@@ -1,0 +1,71 @@
+---
+import Wordmark from "./Wordmark.astro";
+import { nav } from "../data/site";
+
+interface Props {
+    /** Lay the bar over a dark plate instead of giving it its own strip of the page. */
+    overlay?: boolean;
+}
+
+const { overlay = false } = Astro.props;
+const here = Astro.url.pathname.replace(/\.html$/, "");
+const isCurrent = (href: string) => !href.includes("#") && (here === href || here.startsWith(`${href}/`));
+---
+
+<header class:list={["bar", { overlay }]} data-tone={overlay ? "night" : undefined}>
+    <Wordmark />
+    <nav aria-label="Primary">
+        {nav.map((item) => (
+            <a href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined}>{item.label}</a>
+        ))}
+    </nav>
+</header>
+
+<style>
+    .bar {
+        position: relative;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.5rem;
+        padding: 1.75rem var(--gutter);
+    }
+
+    .bar.overlay {
+        position: absolute;
+        inset: 0 0 auto;
+        background: none;
+    }
+
+    nav {
+        display: flex;
+        gap: clamp(1.1rem, 2.6vw, 2.25rem);
+        font-family: var(--sans);
+        font-size: 0.9063rem;
+        font-weight: 450;
+        letter-spacing: 0.005em;
+    }
+
+    nav a {
+        padding-block: 0.3rem;
+        color: var(--fg);
+        background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+        transition: background-size 0.25s ease;
+    }
+
+    nav a:hover,
+    nav a[aria-current="page"] {
+        background-size: 100% 1px;
+    }
+
+    @media (max-width: 26rem) {
+        .bar {
+            padding-block: 1.35rem;
+        }
+
+        nav {
+            font-size: 0.875rem;
+        }
+    }
+</style>

@@ -1,0 +1,619 @@
+---
+import { getCollection } from "astro:content";
+import Base from "../layouts/Base.astro";
+import Hero from "../components/Hero.astro";
+import Chapter from "../components/Chapter.astro";
+import Plate from "../components/Plate.astro";
+import Worktrees from "../components/Worktrees.astro";
+import { pillars, tools } from "../data/projects";
+import { upstream } from "../data/upstream";
+import { curve, curveTasks } from "../data/curve";
+import { capitalize, formatDate, formatList, numberWord, pluralize, reportHref } from "../lib/format";
+
+const [sikemux, anumana, quantcliff] = pillars;
+const reports = (await getCollection("reports", ({ data }) => !data.draft)).sort((a, b) => a.data.number - b.data.number);
+const report = reports[0];
+
+const total = upstream.length;
+const merged = upstream.filter((p) => p.status === "merged").length;
+const approved = upstream.filter((p) => p.status === "approved").length;
+const open = upstream.filter((p) => p.status === "open").length;
+const engines = [...new Set(upstream.map((p) => p.engine))];
+const projects = new Set(upstream.map((p) => p.repo)).size;
+
+// The benchmark's three commands are code, so they are set as code.
+const commands = /(quantcliff eval|quantcliff diagnose|verify-submission)/g;
+const quantcliffBody = quantcliff.body.replace(commands, "<code>$1</code>");
+
+// Fig. 2 sets every numeral at the height of its own score.
+const best = Math.max(...curve.map((c) => c.pass));
+const worst = Math.min(...curve.map((c) => c.pass));
+
+const contents = [
+    { no: "I", name: sikemux.name, kind: sikemux.kind, href: "#sikemux" },
+    { no: "II", name: anumana.name, kind: anumana.kind, href: "#anumana" },
+    { no: "III", name: quantcliff.name, kind: quantcliff.kind, href: "#quantcliff" },
+    { no: "IV", name: `Report No. ${report.data.number}`, kind: report.data.shortTitle, href: "#report" },
+    { no: "V", name: "Upstream", kind: `${capitalize(numberWord(total))} ${pluralize(total, "pull request", "pull requests")}`, href: "#upstream", upstreamKind: true },
+];
+---
+
+<Base plateFirst>
+    <Hero />
+
+    <section id="studio" class="band preface" data-tone="basalt">
+        <div class="wrap">
+            <p class="wall">
+                Nodelike is a small studio that makes tools for running AI on machines you own, and a lab that measures what those machines can
+                really do. The work is open, and every number here traces back to a run you can repeat.
+            </p>
+
+            <ol class="contents">
+                {
+                    contents.map((row) => (
+                        <li>
+                            <a href={row.href}>
+                                <span class="c-no">{row.no}</span>
+                                <span class="c-name">{row.name}</span>
+                                <span class="c-dots" aria-hidden="true" />
+                                <span class="c-kind" data-upstream={row.upstreamKind ? "toc-kind" : undefined}>{row.kind}</span>
+                            </a>
+                        </li>
+                    ))
+                }
+            </ol>
+        </div>
+    </section>
+
+    <section id="sikemux" class="band chapter-band" data-tone="basalt">
+        <div class="wrap">
+            <Chapter no="I" kind={sikemux.kind} />
+            <div class="split">
+                <div class="text">
+                    <h2 class="heading">{sikemux.name}</h2>
+                    <p class="lede">{sikemux.pitch}</p>
+                    <p class="body">{sikemux.body}</p>
+                    <ul class="facts">
+                        {sikemux.facts.map((fact) => <li>{fact}</li>)}
+                    </ul>
+                    <p class="links">
+                        {sikemux.links.map((l) => <a class="link" href={l.href}>{l.label}</a>)}
+                    </p>
+                </div>
+                <figure class="figure">
+                    <Worktrees />
+                    <figcaption class="caption"><b>Fig. 1</b>One chief agent, the work split across isolated worktrees.</figcaption>
+                </figure>
+            </div>
+        </div>
+    </section>
+
+    <section id="anumana" class="band anumana" data-tone="night">
+        <div class="wrap">
+            <Chapter no="II" kind={anumana.kind} />
+            <p class="deva" lang="sa" aria-hidden="true">अनुमान</p>
+            <div class="split">
+                <div class="name">
+                    <h2 class="heading">{anumana.name}</h2>
+                </div>
+                <div class="text">
+                    <p class="lede">{anumana.pitch}</p>
+                    <p class="body">{anumana.body}</p>
+                    <p class="links">
+                        {anumana.links.map((l) => <a class="link" href={l.href}>{l.label}</a>)}
+                    </p>
+                </div>
+            </div>
+        </div>
+        <Plate
+            class="bleed"
+            film
+            src="plate-gnomon"
+            no="Plate II"
+            sizes="100vw"
+            alt="The sundial seen from the side: one long masonry triangle rising to a domed pavilion, mirrored in wet paving at night."
+        >
+            The gnomon in elevation. Its edge points at the pole, and the sky turns about it.
+        </Plate>
+    </section>
+
+    <section id="quantcliff" class="band chapter-band" data-tone="basalt">
+        <div class="wrap">
+            <Chapter no="III" kind={quantcliff.kind} />
+            <div class="split flip">
+                <Plate
+                    class="stair"
+                    src="plate-stair"
+                    no="Plate III"
+                    widths={[640, 960, 1400, 2000]}
+                    sizes="(max-width: 56rem) 100vw, 40vw"
+                    alt="Looking straight up the sundial's stair at dusk: dozens of even steps, lit in brass, climbing between two walls to a small domed pavilion."
+                >
+                    The stair of the gnomon. A slope, cut into steps.
+                </Plate>
+                <div class="text">
+                    <h2 class="heading">{quantcliff.name}</h2>
+                    <p class="lede">{quantcliff.pitch}</p>
+                    <p class="body" set:html={quantcliffBody} />
+                    <ul class="facts">
+                        {quantcliff.facts.map((fact) => <li>{fact}</li>)}
+                    </ul>
+                    <p class="links">
+                        {quantcliff.links.map((l) => <a class="link" href={l.href}>{l.label}</a>)}
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="report" class="band report" data-tone="stone">
+        <div class="wrap">
+            <Chapter no="IV" kind={`Anumana Report No. ${report.data.number}`} />
+            <h2 class="heading">Flat to three bits.<br />Then it breaks.</h2>
+
+            <figure class="cliff">
+                <ol style={`--span: ${(best - worst).toFixed(1)}`}>
+                    {
+                        curve.map((c) => (
+                            <li class:list={{ fell: c.pass === worst }} style={`--drop: ${(best - c.pass).toFixed(1)}`}>
+                                <span class="score">
+                                    {c.pass.toFixed(1)}
+                                    <span class="sr-only">
+                                        percent, {c.passed} of {curveTasks} tasks, at
+                                    </span>
+                                </span>
+                                <span class="fmt">{c.label}</span>
+                                <span class="bpw">{c.bpw} bpw</span>
+                            </li>
+                        ))
+                    }
+                </ol>
+                <figcaption class="caption">
+                    <b>Fig. 2</b>Overall pass@1 (%) for {report.data.model} on {report.data.benchmark}, from 16 bits per weight down to about 2.1. Each
+                    numeral is set at the height of its own score.
+                </figcaption>
+            </figure>
+
+            <div class="split">
+                <p class="body summary">{report.data.summary}</p>
+                <div class="go">
+                    <p class="label">{formatDate(report.data.publishedAt)}</p>
+                    <a class="read" href={reportHref(report.id)}>Read Report No. {report.data.number}</a>
+                    <a class="link all" href="/research">All research</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="upstream" class="band upstream" data-tone="basalt">
+        <div class="wrap">
+            <Chapter no="V" kind="Upstream engineering" />
+            <h2 class="heading" data-upstream="heading">
+                {capitalize(numberWord(total))} {pluralize(total, "pull request", "pull requests")} across {numberWord(projects)} open inference {pluralize(projects, "project", "projects")}.
+            </h2>
+            <div class="split">
+                <p class="lede tally" data-upstream="tally">
+                    {capitalize(numberWord(merged))} merged, {numberWord(approved)} approved, {numberWord(open)} open.
+                </p>
+                <div class="text">
+                    <p class="body" data-upstream="engines">
+                        Fixes, features, and recipes sent back to the engines we measure: {formatList(engines)}. Each
+                        one carries its own proof.
+                    </p>
+                    <p class="links"><a class="link" href="/upstream">Open the ledger</a></p>
+                </div>
+            </div>
+
+            <div class="also">
+                <p class="label">Also from the studio</p>
+                <ul>
+                    {
+                        tools.map((tool) => (
+                            <li>
+                                <a class="link" href={tool.href}>{tool.name}</a>
+                                <span>{tool.body}</span>
+                            </li>
+                        ))
+                    }
+                </ul>
+            </div>
+        </div>
+    </section>
+</Base>
+
+<style>
+    /* Preface: the wall text, then the contents of the book. */
+    .preface {
+        padding-bottom: clamp(3rem, 6vw, 5rem);
+    }
+
+    .wall {
+        max-width: 23em;
+        font-size: clamp(1.625rem, 3.3vw, 2.875rem);
+        line-height: 1.2;
+        font-weight: 330;
+        letter-spacing: -0.02em;
+        text-wrap: balance;
+    }
+
+    .contents {
+        margin: clamp(4rem, 9vw, 7.5rem) 0 0 auto;
+        padding: 0;
+        max-width: 41rem;
+        list-style: none;
+    }
+
+    .contents a {
+        display: flex;
+        align-items: baseline;
+        gap: 0.9rem;
+        padding-block: 0.8rem;
+        transition: color 0.18s ease;
+    }
+
+    .contents a:hover {
+        color: var(--acc);
+    }
+
+    .c-no {
+        flex: none;
+        width: 2.1rem;
+        font-size: 1rem;
+        letter-spacing: 0.04em;
+        color: var(--dim);
+    }
+
+    .c-name {
+        font-size: 1.375rem;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    .c-dots {
+        flex: 1;
+        min-width: 1.5rem;
+        height: 2px;
+        align-self: center;
+        margin-top: 0.35em;
+        background-image: radial-gradient(circle, var(--line-strong) 0.6px, transparent 0.9px);
+        background-size: 7px 2px;
+        background-repeat: repeat-x;
+    }
+
+    .c-kind {
+        font-family: var(--sans);
+        font-size: 0.875rem;
+        color: var(--dim);
+        text-align: right;
+    }
+
+    /* Chapters */
+    .wrap > :global(.chapter) {
+        margin-bottom: clamp(3.25rem, 7vw, 6rem);
+    }
+
+    .split {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: clamp(1.25rem, 2.4vw, 2.5rem);
+        row-gap: 3.5rem;
+        align-items: start;
+    }
+
+    .split > .text {
+        grid-column: 1 / span 6;
+    }
+
+    .split > .figure {
+        grid-column: 8 / -1;
+        align-self: center;
+    }
+
+    .split.flip > :global(.stair) {
+        grid-column: 1 / span 5;
+    }
+
+    .split.flip > .text {
+        grid-column: 7 / -1;
+        align-self: center;
+    }
+
+    .text .lede {
+        margin-top: 1.75rem;
+        max-width: 17em;
+    }
+
+    .text .body {
+        margin-top: 1.5rem;
+    }
+
+    .text .facts {
+        margin-top: 2rem;
+    }
+
+    .text .links {
+        margin-top: 2rem;
+    }
+
+    .text :global(code) {
+        font-size: 0.8em;
+        padding: 0.1em 0.34em;
+        border-radius: 3px;
+        background: var(--code-bg);
+        white-space: nowrap;
+    }
+
+    .figure :global(svg) {
+        width: 100%;
+        height: auto;
+    }
+
+    /* II. Anumana */
+    .anumana {
+        padding-bottom: 0;
+        background-image: var(--grain-dark);
+    }
+
+    .deva {
+        margin: clamp(-1.5rem, -2vw, -0.5rem) 0 clamp(1.5rem, 4vw, 3.5rem) -0.035em;
+        font-family: var(--deva);
+        font-size: clamp(6.25rem, 23.5vw, 21.5rem);
+        line-height: 1.22;
+        font-weight: 400;
+        color: var(--acc);
+        white-space: nowrap;
+    }
+
+    .anumana .name {
+        grid-column: 1 / span 5;
+    }
+
+    .anumana .text {
+        grid-column: 7 / -1;
+    }
+
+    .anumana .text .lede {
+        margin-top: 0.35rem;
+    }
+
+    .anumana :global(.bleed) {
+        margin-top: var(--band);
+    }
+
+    .anumana :global(.bleed img) {
+        aspect-ratio: 2 / 1;
+        object-fit: cover;
+        object-position: 55% 50%;
+    }
+
+    /* The plate rises out of the band's own ink: no edge where the sky begins. */
+    .anumana :global(.bleed picture) {
+        -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%);
+        mask-image: linear-gradient(to bottom, transparent, #000 22%);
+    }
+
+    .anumana :global(.bleed .caption) {
+        width: min(100% - 2 * var(--gutter), var(--page));
+        margin: 0 auto;
+        padding-block: 1.1rem 2.5rem;
+    }
+
+    /* IV. The report */
+    .cliff {
+        margin-top: clamp(3.5rem, 8vw, 6.5rem);
+    }
+
+    .cliff ol {
+        --step: clamp(7px, 1.35vw, 18px);
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        column-gap: clamp(0.4rem, 1.6vw, 1.75rem);
+        margin: 0;
+        padding: 0 0 calc(var(--span) * var(--step) * 0);
+        list-style: none;
+    }
+
+    .cliff li {
+        display: flex;
+        flex-direction: column;
+        padding-top: calc(var(--drop) * var(--step));
+    }
+
+    .score {
+        padding-bottom: 0.18em;
+        border-bottom: 1px solid var(--line-strong);
+        font-size: clamp(1.5rem, 5.6vw, 5rem);
+        font-weight: 300;
+        line-height: 1;
+        letter-spacing: -0.035em;
+        font-variant-numeric: lining-nums tabular-nums;
+    }
+
+    .fell .score {
+        color: var(--sig);
+        border-bottom-color: var(--sig);
+    }
+
+    .fmt,
+    .bpw {
+        font-family: var(--mono);
+        font-size: 0.75rem;
+        line-height: 1.35;
+        letter-spacing: -0.01em;
+    }
+
+    .fmt {
+        margin-top: 0.8rem;
+        color: var(--fg);
+    }
+
+    .bpw {
+        color: var(--dim);
+    }
+
+    .cliff .caption {
+        margin-top: 2.25rem;
+        max-width: 36rem;
+    }
+
+    .report .split {
+        margin-top: clamp(3.5rem, 7vw, 5.5rem);
+        padding-top: clamp(2.25rem, 4vw, 3rem);
+        border-top: 1px solid var(--line);
+    }
+
+    .summary {
+        grid-column: 1 / span 6;
+    }
+
+    .go {
+        grid-column: 8 / -1;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.9rem;
+    }
+
+    .read {
+        font-size: clamp(1.5rem, 2.4vw, 2rem);
+        line-height: 1.15;
+        letter-spacing: -0.015em;
+        text-decoration: underline;
+        text-decoration-color: var(--acc);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.24em;
+        transition: color 0.18s ease;
+    }
+
+    .read:hover {
+        color: var(--acc);
+    }
+
+    .all {
+        font-family: var(--sans);
+        font-size: 0.9375rem;
+        font-weight: 450;
+    }
+
+    /* V. Upstream */
+    .upstream .heading {
+        max-width: 15em;
+    }
+
+    .upstream .split {
+        margin-top: clamp(3rem, 6vw, 4.5rem);
+    }
+
+    .tally {
+        grid-column: 1 / span 5;
+        color: var(--dim);
+    }
+
+    .upstream .text {
+        grid-column: 7 / -1;
+    }
+
+    .upstream .text .body {
+        margin-top: 0;
+    }
+
+    .also {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: clamp(1.25rem, 2.4vw, 2.5rem);
+        row-gap: 1rem;
+        margin-top: var(--band);
+        padding-top: 1.75rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .also .label {
+        grid-column: 1 / span 5;
+        padding-top: 0.3rem;
+    }
+
+    .also ul {
+        grid-column: 7 / -1;
+        display: grid;
+        gap: 0.6rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 1.0625rem;
+    }
+
+    .also li span {
+        margin-left: 0.6rem;
+        color: var(--dim);
+    }
+
+    @media (max-width: 56rem) {
+        .split > .text,
+        .split > .figure,
+        .split.flip > :global(.stair),
+        .split.flip > .text,
+        .anumana .name,
+        .anumana .text,
+        .summary,
+        .go,
+        .tally,
+        .upstream .text,
+        .also .label,
+        .also ul {
+            grid-column: 1 / -1;
+        }
+
+        .split {
+            row-gap: 2.5rem;
+        }
+
+        .split > .figure {
+            max-width: 30rem;
+        }
+
+        .split.flip > :global(.stair) {
+            max-width: 26rem;
+        }
+
+        .anumana :global(.bleed img) {
+            aspect-ratio: 4 / 3;
+        }
+
+        .c-kind {
+            max-width: 9.5rem;
+        }
+    }
+
+    @media (max-width: 40rem) {
+        .fmt {
+            display: none;
+        }
+
+        .bpw {
+            margin-top: 0.6rem;
+            font-size: 0.6875rem;
+        }
+
+        .contents a {
+            gap: 0.7rem;
+        }
+
+        .c-no {
+            width: 1.75rem;
+        }
+
+        .c-name {
+            font-size: 1.1875rem;
+        }
+
+        .also li span {
+            display: block;
+            margin-left: 0;
+        }
+    }
+</style>
+
+<script>
+    import { hydrateHomeUpstream } from "../lib/upstream-client";
+    void hydrateHomeUpstream();
+</script>
