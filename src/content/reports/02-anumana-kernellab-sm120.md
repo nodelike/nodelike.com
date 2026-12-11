@@ -51,23 +51,27 @@ tags: ["blackwell", "sm120", "cuda", "triton", "kv-cache", "nvfp4", "gdn", "comp
 draft: false
 ---
 
-Automated GPU kernel search papers usually end at a warm-cache microbenchmark table. A candidate beats a library call on three hand-picked shapes, nobody runs `compute-sanitizer`, nobody flushes the L2 cache, and nobody wires the kernel into a live 40-layer serving engine to see whether Amdahl's Law or end-to-end sparsity wipes out the headline gain.
+A **GPU kernel** is the low-level CUDA or Triton math code running across thousands of GPU cores, where shuttling bytes from 96 GB VRAM is the real speed limit. **`compute-sanitizer`** is NVIDIA's hardware memory- and thread-bug detector, catching silent corruption normal accuracy tests miss.
 
-We built `Anumana-KernelLab` to test what closed-loop evolutionary search actually produces when every candidate faces an immutable 5-gate verifier on real Blackwell `sm_120` silicon (NVIDIA RTX PRO 6000 Blackwell Server Edition, 96 GB GDDR7, `1,454.34 GB/s` empirical streaming roofline), followed by live integration into `vLLM` serving `Qwen/Qwen4-35B-A3B-FP8` and paired sandbox grading on `QuantCliff-128K`.
+Automated kernel-search papers usually stop at a warm-cache microbenchmark table: nobody runs `compute-sanitizer`, nobody performs an L2 flush (clearing fast on-chip cache so timings measure real VRAM reads), and nobody tests inside a live 40-layer serving engine to see if Amdahl's Law (speeding up a tiny runtime slice barely moves total speed) or sparsity erases the gain.
+
+`Anumana-KernelLab` puts every evolved candidate through an immutable 5-gate verifier on Blackwell `sm_120` silicon (NVIDIA RTX PRO 6000 Blackwell Server Edition, 96 GB GDDR7, `1,454.34 GB/s` empirical streaming roofline), followed by live `vLLM` integration on `Qwen/Qwen4-35B-A3B-FP8` and paired sandbox grading on `QuantCliff-128K`.
 
 ### The 30-Second Takeaway
 
-- **The safety catch.** 5 of the 44 kernels that passed numerical fuzzing still failed `compute-sanitizer`: three raced on shared memory and two hit invalid CUDA handles. A speed-only harness would have ranked all five.
-- **The real win on 4-bit KV.** One 96 GB card holds 3.11x the KV cache of BF16 with 0 regressions on `QuantCliff-128K`, and the decode kernel runs up to 1.78x faster than FlashInfer FP8 on dense attention. Sparse Qwen4 still needs a fused kernel to turn that into speed.
-- **The honest Amdahl's Law check on GDN.** The evolved Gated DeltaNet kernel beats stock vLLM by up to 1.18x in isolation, but those 30 layers are about 5% to 6% of a decode step, so live throughput moved by under 1%.
+- **The safety catch.** 5 of 44 fuzz-passing kernels failed `compute-sanitizer`: three raced on on-chip shared memory and two hit invalid CUDA handles. A speed-only harness would have ranked all five.
+- **The 4-bit KV win.** One 96 GB card holds 3.11x BF16 KV cache (saved memory of past tokens) with 0 `QuantCliff-128K` regressions, running up to 1.78x faster than FlashInfer FP8 on dense attention. Sparse Qwen4 still needs a fused kernel for live latency wins.
+- **The Amdahl's Law check on GDN.** Our evolved Gated DeltaNet kernel beats stock vLLM by up to 1.18x in isolation, but those 30 layers take ~5% to 6% of a decode step, moving live throughput under 1%.
 
 ---
 
-## 1. Why Blackwell `sm_120` Matters in Late 2026
+## 1. Why Workstation Blackwell (`sm_120`) Needs Its Own Kernels
 
-Datacenter Blackwell (`sm_100`, B200/GB200) ships with 5th-generation Tensor Core UMMA instructions (`tcgen05.mma`), Tensor Memory (`TMEM`), and HBM3e bandwidth above `8 TB/s`. Workstation and single-server Blackwell (`sm_120`, RTX PRO 6000 Blackwell Server Edition and RTX 5090) implements neither `tcgen05` nor `TMEM`. Its tensor path uses warp-level `mma.sync.aligned` instructions (including native FP4/E2M1 conversion intrinsics under `sm_120a`), backed by `94.97 GiB` addressable GDDR7 across `188` SMs and a `128 MiB` L2 cache.
+Not all NVIDIA Blackwell GPUs execute the same low-level instructions, so datacenter kernels cannot run on single-server workstation cards. That split forces stock serving engines onto older fallbacks on 96 GB Blackwell silicon, where GDDR7 memory bandwidth bottlenecks every decode token.
 
-That split creates two immediate gaps in late-2026 serving stacks (`vLLM`, `FlashInfer`, and `FLA`): tuned `sm_100` kernels cannot run on `sm_120` (forcing fallbacks written for Hopper `sm_90` or Ada `sm_89`), and token-by-token decode is sharply bandwidth-bound on GDDR7. We profiled our GCP `g4-standard-48` instance directly before running Iteration 0:
+Datacenter Blackwell (`sm_100`, B200/GB200) ships with 5th-generation Tensor Core UMMA instructions (`tcgen05.mma`), Tensor Memory (`TMEM`), and `>8 TB/s` HBM3e. Workstation Blackwell (`sm_120`, RTX PRO 6000 Blackwell Server Edition and RTX 5090) lacks both `tcgen05` and `TMEM`, using warp-level `mma.sync.aligned` instructions (with native `sm_120a` FP4/E2M1 conversion intrinsics) over `94.97 GiB` GDDR7, `188` SMs (streaming multiprocessors), and a `128 MiB` L2 cache.
+
+Consequently, late-2026 serving stacks (`vLLM`, `FlashInfer`, `FLA`) fall back to Hopper `sm_90` or Ada `sm_89` paths on `sm_120`. We profiled our GCP `g4-standard-48` instance before Iteration 0:
 
 | Hardware Parameter | Measured Value | Notes |
 | :--- | :--- | :--- |
@@ -78,13 +82,15 @@ That split creates two immediate gaps in late-2026 serving stacks (`vLLM`, `Flas
 | Dense GEMM Peak (BF16 / FP8) | `396.8 TFLOPS` BF16 / `691.4 TFLOPS` FP8 | Compute-bound only when arithmetic intensity exceeds ~270 FLOP/B |
 | Software Stack | PyTorch `2.14.0+cu130`, Triton `3.8.0`, FLA `0.6.1`, vLLM `0.35.0rc1.dev785` | FlashInfer `0.7.7` (Campaign 01) / `0.7.6.post1` (Step 4) |
 
-On a `1,454.34 GB/s` bus, every byte moved during decode shows up in wall-clock latency. Cutting 128K KV cache from FP8 (`1 byte/elem`) to packed 4-bit E2M1 (`0.5 byte/elem` plus per-16-element scales) halves KV payload traffic and triples sequence capacity on a 96 GB card, provided dequantization does not turn the kernel compute-bound on `sm_120`.
+On a `1,454.34 GB/s` bus, every byte moved hits wall-clock latency. Packing 128K KV cache from FP8 (`1 byte/elem`) into 4-bit E2M1 (`0.5 byte/elem` plus per-16-element scales) halves KV payload traffic and triples 96 GB capacity, provided unpacking does not turn compute-bound on `sm_120`.
 
 ---
 
-## 2. Architecture of `Anumana-KernelLab`
+## 2. How `Anumana-KernelLab` Verifies and Evolves Kernels
 
-`Anumana-KernelLab` pairs an **immutable 5-gate verifier** (`bench/kernellab/gates.py`) with a multi-island Pareto archive (`bench/kernellab/archive.py`). Each target runs three parallel search islands (`island_1_splitkv`, `island_2_gqa_vec4`, `island_3_sm120_lowlevel` for KV4; `island_1_occupancy`, `island_2_memory_fused`, `island_3_sm120_lowlevel` for GDN) so structural leaps, such as moving from Triton to raw `sm_120a` CUDA C++ with `cp.async` and PTX `mma.sync`, are not pruned early by local Triton winners.
+Automated kernel search is easy to game unless the grading harness is locked down. `Anumana-KernelLab` runs every candidate through five immutable gates to reject numerical bugs, memory hazards, and cached-timing illusions before feeding real hardware counters into the next generation.
+
+The harness pairs `bench/kernellab/gates.py` with a multi-island Pareto archive (`bench/kernellab/archive.py`). Each target evolves across three parallel islands (`island_1_splitkv`, `island_2_gqa_vec4`, `island_3_sm120_lowlevel` for KV4; `island_1_occupancy`, `island_2_memory_fused`, `island_3_sm120_lowlevel` for GDN) so leaps from Triton to raw `sm_120a` CUDA C++ with `cp.async` (async VRAM copies) and PTX `mma.sync` are not pruned early by local Triton winners.
 
 | Stage | Immutable Gate / Component | Enforcement Mechanism | Campaign 01 Funnel (`55` Total) |
 | :--- | :--- | :--- | :--- |
@@ -92,23 +98,23 @@ On a `1,454.34 GB/s` bus, every byte moved during decode shows up in wall-clock 
 | **Gate 2** | FP32 oracle & adversarial fuzzing | 9 adversarial edge cases per target (`outlier_x100`, `-inf` gates, `varlen`, unaligned dims) | `44 / 55` passed (`11` caught: `1` GDN, `10` KV4) |
 | **Gate 3** | 4-tool NVIDIA `compute-sanitizer` | Subprocess `memcheck`, `racecheck`, `initcheck`, `synccheck` (`--error-exitcode=42`, `PYTORCH_NO_CUDA_MEMORY_ALLOCATOR=1`) | `39 / 44` passed (**`5` caught**: `11.36%`) |
 | **Gate 4** | Cold-L2 bench + hidden held-out | `256 MiB` L2 flush (`2x` L2) before every timed launch; scores visible `dev` + hidden `heldout_shapes.py` | `39 / 39` timed & archived |
-| **Gate 5** | `sudo ncu` hardware counter loop | `--profile-from-start off` + `cudaProfilerStart/Stop` (`DRAM%`, `SM%`, `warps`, `stall_long_scoreboard`) + `cuobjdump` spills fed back to proposer | Feeds next generation without leaking held-out shapes |
+| **Gate 5** | `sudo ncu` hardware counter loop | `--profile-from-start off` + `cudaProfilerStart/Stop` (`DRAM%`, `SM%`, `warps`, `stall_long_scoreboard`) via `ncu` (NVIDIA hardware profiler) + `cuobjdump` (spill inspector) | Feeds next generation without leaking held-out shapes |
 
 ### What the Funnel Caught and Protected
 
-Gate 2 tests every candidate against an FP32 oracle across 9 edge suites (`standard_gaussian`, `outlier_x100_softmax` / `outlier_x100_l2norm`, `gate_neginf`, `gate_neg1e4`, `noncontiguous_strided`, `unaligned_paged_lengths`, `unaligned_head_dim`, `varlen_cu_seqlens`, `batch_invariance`), catching 5 early KV4 kernels and 2 Gen 8 single-slice MMA variants on `outlier_x100_softmax`, plus 3 Gen 4 sub-warp variants on unaligned lengths and head dims. Gate 4's `2x` L2 flush defeats single-layer residency bias and scores hidden `heldout_shapes.py` targets (`bs=16, sl=131,072` for KV4; `bs=64, t=1`, `varlen`, and `noncontig` for GDN) never shown to the proposer.
+Gate 2 checks an FP32 oracle across 9 edge suites (`standard_gaussian`, `outlier_x100_softmax` / `outlier_x100_l2norm`, `gate_neginf`, `gate_neg1e4`, `noncontiguous_strided`, `unaligned_paged_lengths`, `unaligned_head_dim`, `varlen_cu_seqlens`, `batch_invariance`), catching 5 early KV4 kernels and 2 Gen 8 single-slice MMA variants on `outlier_x100_softmax`, plus 3 Gen 4 sub-warp variants on unaligned lengths and head dims. Gate 4's `2x` L2 flush removes cache-residency bias and scores hidden `heldout_shapes.py` targets (`bs=16, sl=131,072` for KV4; `bs=64, t=1`, `varlen`, `noncontig` for GDN) never exposed to the proposer.
 
 ### Verifier Integrity Note
 
-Two infrastructure fixes landed before Generation 1 (`campaign_01_summary.json`): scoping `ncu` strictly to the timed region via `cudaProfilerStart/Stop` on the dominant GPU-time kernel so helper launches cannot spoof counters, and switching large tensor setup (`n > 65,536`) in `_tensor.py` to a deterministic CPU `torch.Generator` to avoid Box-Muller timeouts at `131,072` length. Zero thresholds, tolerances, or held-out shapes changed during Campaign 01.
+Two infrastructure fixes landed before Generation 1 (`campaign_01_summary.json`): scoping `ncu` strictly via `cudaProfilerStart/Stop` on the dominant GPU-time kernel so helper launches cannot spoof counters, and switching large tensor setup (`n > 65,536`) in `_tensor.py` to a deterministic CPU `torch.Generator` to avoid Box-Muller timeouts at `131,072`. Zero thresholds, tolerances, or held-out shapes changed during Campaign 01.
 
 ---
 
-## 3. The Unsafe-Kernel Audit: 5 Real Hazards Caught
+## 3. The Safety Audit: 5 Fuzz-Passing Kernels Caught by Sanitizer
 
-In December 2026, Ibn Ziad et al. (NVIDIA, *Correct but Unsafe: Memory- and Thread-Safety Violations in LLM-Generated CUDA Kernels*, `arXiv:2612.06798`) audited functionally passing LLM-generated CUDA kernels and found roughly **1 in 17 (`~5.9%`)** still carried out-of-bounds accesses, uninitialized reads, or shared-memory races.
+A GPU kernel can return exact numbers on every test input yet still hide a race condition or invalid memory handle that corrupts live traffic under load.
 
-In Campaign 01, Gate 3 caught nearly double that rate: **`5` of `44` numerically passing candidates (`11.36%`)** failed 4-tool `compute-sanitizer` (`2/24 = 8.33%` on GDN; `3/20 = 15.00%` on KV4). All five cleared Gate 1 AST checks and Gate 2 FP32/adversarial fuzzing, so a speed-only harness would have ranked them.
+In December 2026, Ibn Ziad et al. (NVIDIA, *Correct but Unsafe: Memory- and Thread-Safety Violations in LLM-Generated CUDA Kernels*, `arXiv:2612.06798`) found roughly **1 in 17 (`~5.9%`)** functionally passing LLM-generated CUDA kernels still carried out-of-bounds accesses, uninitialized reads, or shared-memory races. Gate 3 caught nearly double that rate in Campaign 01: **`5` of `44` numerically passing candidates (`11.36%`)** failed 4-tool `compute-sanitizer` (`2/24 = 8.33%` GDN; `3/20 = 15.00%` KV4) after clearing Gate 1 AST checks and Gate 2 FP32 fuzzing.
 
 | Candidate ID | Target / Island | Gate 3 Tool | Errors (`rc`) | Exact `compute-sanitizer` First Error Line | Root Cause |
 | :--- | :--- | :--- | ---: | :--- | :--- |
@@ -118,17 +124,19 @@ In Campaign 01, Gate 3 caught nearly double that rate: **`5` of `44` numerically
 | `kv4_gen3_i1_splitkv_safe_triton` | KV4 / `island_1_splitkv` | `racecheck` | `16` (`42`) | Error: Race reported between Write access at `_kv4_g3_i1_stage1_kernel+0x9a70` in `kv4_gen3_i1_splitkv_safe_triton.py:151` | Interleaved coalesced store attempted to fix Gen 2's race, but doubled shared-memory write races to 16 |
 | `kv4_gen4_i1_splitkv_1warp_triton` | KV4 / `island_1_splitkv` | `racecheck` | `32` (`42`) | Error: Race reported between Write access at `_kv4_g4_i1_stage1_kernel+0x12990` in `kv4_gen4_i1_splitkv_1warp_triton.py:148` | Even after reducing to a single warp (`num_warps=1`), Triton's lowered shared-memory staging emitted 32 write races |
 
-The KV4 Triton progression (`8 -> 16 -> 32` `racecheck` errors across Gen 2, Gen 3, and Gen 4) is the sharpest case for mandatory sanitizer gating. The proposer explicitly tried to fix the hazard ("fixes Triton racecheck hazard", "Race-free 1-warp Triton"), passed FP32 fuzzing every time, and *quadrupled* the race count in compiled SASS. Hard Gate 3 rejection forced the search off racy Triton split-KV lowering and onto `island_3_sm120_lowlevel` CUDA C++ with explicit `cp.async` staging and zero races.
+The KV4 Triton progression (`8 -> 16 -> 32` `racecheck` errors across Gen 2 to Gen 4) proves why sanitizer gating must be mandatory. The proposer explicitly tried to patch the bug ("fixes Triton racecheck hazard", "Race-free 1-warp Triton"), passed FP32 fuzzing every time, and *quadrupled* compiled SASS (GPU machine code) races even inside one warp (32 threads). Hard Gate 3 rejection forced the search onto `island_3_sm120_lowlevel` CUDA C++ with explicit `cp.async` staging and zero races.
 
 ---
 
-## 4. Packed 4-Bit KV Paged Decode (`kv4_paged_decode_sm120`)
+## 4. 4-Bit KV Cache Decode: From 3% to 86.5% of GPU Bandwidth
 
-`Qwen/Qwen4-35B-A3B-FP8` is a 40-layer hybrid: **10 full-attention `D=256` Qwen Sparse Attention (QSA) layers** interleaved with **30 fixed-state Gated DeltaNet (GDN) linear-attention layers** (audited in Section 6). Unlike GDN's constant-size recurrent state, full-attention KV cache scales linearly with sequence length and batch size, dominating both VRAM capacity and decode bandwidth at `128K`. To beat `FlashInfer` FP8 E4M3 paged decode while reading half the KV payload, `Anumana-KernelLab` had to evolve a new `sm_120a` CUDA kernel from scratch.
+At 128K context, reading saved KV history dominates both VRAM capacity and decode speed, so 4-bit KV packing unlocks 3x more concurrent users per GPU. Below is how hardware profiler feedback evolved `kv4_paged_decode_sm120` from `3%` to `86.5%` of GDDR7 bandwidth, beating FlashInfer FP8.
 
-### How `sudo ncu` Counter Feedback Drove the Search from `0.10x` to `1.68x`
+`Qwen/Qwen4-35B-A3B-FP8` is a 40-layer hybrid: **10 full-attention `D=256` Qwen Sparse Attention (QSA) layers** interleaved with **30 fixed-state Gated DeltaNet (GDN) layers** (Section 6). Because full-attention KV cache grows linearly with sequence length and batch size, `Anumana-KernelLab` evolved a `sm_120a` CUDA kernel from scratch to read half the KV payload and outrun `FlashInfer` FP8 E4M3.
 
-Tracking `dev_bs16_sl32768` (`201.3 MB` moved) shows closed-loop hardware profiling turning each bottleneck directly into the next mutation:
+### How `sudo ncu` Hardware Profiling Drove the Search from `0.10x` to `1.68x`
+
+On `dev_bs16_sl32768` (`201.3 MB` moved), `ncu` counters converted each hardware bottleneck (SIMT compute saturation, register spills to slow stack memory, then per-block SMEM ceilings) into the next mutation:
 
 | Milestone Generation | Candidate ID | `ncu` DRAM% | `ncu` SM% | Warps Active% | `cuobjdump` Profile | Key Bottleneck Diagnosed -> Next Mutation |
 | :--- | :--- | ---: | ---: | ---: | :--- | :--- |
@@ -139,15 +147,15 @@ Tracking `dev_bs16_sl32768` (`201.3 MB` moved) shows closed-loop hardware profil
 | **Gen 12 (Champion)** | `kv4_gen12_i3_cuda_sm120_1stage_lb16_nospill` | **`79.73%`** | `44.13%` | `31.55%` | **`REG:128 STACK:0 SHARED:4640`** | Half-SMEM (`4.64 KB` -> `16 CTAs/SM` via `__launch_bounds__(32, 16)`), split K/V `cp.async` overlap, `0.0%` barrier stall, `stage1=162.27 us`, `combine=13.63 us` |
 | Gen 12 (Pareto sibling) | `kv4_gen12_i3_cuda_sm120_2stage_wide_combine` | `75.43%` | `40.90%` | `25.17%` | `REG:127 STACK:0 SHARED:7712` | Highest dev geomean (`1.0790x` vs `1.0593x`) via `D_CHUNK=16` 128-CTA ultra-wide combine for `bs=1/2`; `1,209.9 GB/s` |
 
-Against `FlashInfer 0.7.7` FP8 E4M3 in Campaign 01, the Gen 12 champion hit **`1.1328x`** held-out geomean (`1.0593x` dev), peaking on hidden `ho_bs16_sl131072` at **`1.6831x`** (`0.6400 ms` vs `1.0772 ms`, **`1,258.29 GB/s` = `86.52%`** of roofline) with `max_abs_err = 5.96e-08` and `min_cos_sim = 0.99999996` against the FP32 dequantized KV4 oracle.
+Against `FlashInfer 0.7.7` FP8 E4M3 in Campaign 01, the Gen 12 champion hit **`1.1328x`** held-out geomean (`1.0593x` dev), peaking on hidden `ho_bs16_sl131072` at **`1.6831x`** (`0.6400 ms` vs `1.0772 ms`, **`1,258.29 GB/s` = `86.52%`** of roofline) with `max_abs_err = 5.96e-08` and `min_cos_sim = 0.99999996` vs the FP32 dequantized KV4 oracle.
 
 ### Dense Attention Speedup vs `FlashInfer 0.7.6.post1` FP8 E4M3
 
-In Step 4, we generalized the champion to both standard `D=128` (`H_q=32, H_kv=4`) and Qwen4 native `D=256` (`H_q=16, H_kv=2`) across eager cold-L2, CUDA Graph cold-L2, and CUDA Graph warm-L2 regimes:
+Step 4 generalized the champion to `D=128` (`H_q=32, H_kv=4`) and Qwen4 native `D=256` (`H_q=16, H_kv=2`) across eager cold-L2, CUDA Graph (pre-recorded launch sequence) cold-L2, and CUDA Graph warm-L2:
 
 <figure data-figure="kv4-speedup-bars"></figure>
 
-Across all 18 shapes, cosine similarity against FP8 E4M3 holds between **`0.9936` and `0.9945`**. Only `bs=1, 8K` at `D=128` (`0.963x` CG cold) trails parity because two-stage split-KV launch overhead matters when total KV traffic is just `3.1 MB`. From `32K` to `131K`, reduced GDDR7 traffic dominates (`1.27x to 1.78x` at `D=128`; `1.40x to 1.67x` at `D=256`), saving **`7.803 ms/step`** across 10 dense `D=256` layers at `bs=16, 131K` (`12.492 ms` vs `20.295 ms`).
+Across all 18 shapes, cosine similarity vs FP8 E4M3 stays between **`0.9936` and `0.9945`**. Only `bs=1, 8K` at `D=128` (`0.963x` CG cold) trails parity because two-stage split-KV launch overhead matters at `3.1 MB` total traffic. From `32K` to `131K`, lower GDDR7 traffic wins (`1.27x to 1.78x` at `D=128`; `1.40x to 1.67x` at `D=256`), saving **`7.803 ms/step`** across 10 dense `D=256` layers at `bs=16, 131K` (`12.492 ms` vs `20.295 ms`).
 
 <details>
 <summary>Inspect full 18-shape KV4 vs FlashInfer FP8 tables (D=128 and D=256)</summary>
@@ -184,11 +192,11 @@ Across all 18 shapes, cosine similarity against FP8 E4M3 holds between **`0.9936
 
 ### Live 96 GB vLLM KV-Cache Capacity
 
-At `gpu_memory_utilization=0.9` on `Qwen/Qwen4-35B-A3B-FP8`, weights and runtime occupy `36.88 GiB`, leaving **`45.72 GiB`** for the live KV-cache pool:
+At `gpu_memory_utilization=0.9` on `Qwen/Qwen4-35B-A3B-FP8`, weights and runtime take `36.88 GiB`, leaving **`45.72 GiB`** for the live KV pool:
 
 <figure data-figure="kv-capacity-96gb"></figure>
 
-Even after `vLLM` block metadata and allocator rounding, live NVFP4 KV4 unlocks **`+20.87` extra concurrent 128K sequences** over FP8 (`52.75x` vs `31.88x` FP8 and `16.95x` BF16) on the same 96 GB card. Raw 10-layer `bs=16, 131K` KV footprint drops from `40.00 GiB` (BF16) and `20.00 GiB` (FP8) to `15.00 GiB` today (FP32 group-16 scales), with FP16 (`12.50 GiB`, `3.20x` vs BF16) or FP8 E4M3 (`11.25 GiB`, `1.778x` vs FP8) scales offering further headroom.
+After `vLLM` block metadata and allocator rounding, live NVFP4 KV4 adds **`+20.87` concurrent 128K sequences** over FP8 (`52.75x` vs `31.88x` FP8 and `16.95x` BF16). Raw 10-layer `bs=16, 131K` KV footprint drops from `40.00 GiB` (BF16) and `20.00 GiB` (FP8) to `15.00 GiB` today (FP32 group-16 scales), with FP16 (`12.50 GiB`, `3.20x` vs BF16) or FP8 E4M3 (`11.25 GiB`, `1.778x` vs FP8) scales offering further headroom.
 
 <details>
 <summary>Inspect raw 96 GB vLLM KV-cache block allocation table (BF16, FP8, NVFP4)</summary>
@@ -203,13 +211,15 @@ Even after `vLLM` block metadata and allocator rounding, live NVFP4 KV4 unlocks 
 
 ---
 
-## 5. Real 128K End-to-End Parity (`QuantCliff-128K`) and the QSA Sparse Caveat
+## 5. Live 128K Quality Parity and the Sparse-Attention Caveat
 
-In [Report No. 1](/research/01-qwen4-quantcliff-curve#3-isolated-128k-kv-cache-sweep-8-bit-is-free-4-bit-is-a-trap), naive `Q4_0` KV quantization in `llama.cpp` lost `-6.5 pp` on 128K tasks while decoding `4.3x` slower. To test whether our NVFP4 E2M1 group-16 kernel holds real coding and 128K retrieval quality without regressions, we wired our `sm_120a` KV4 extension (**`5,920` pack-scatter calls** into 4-bit E2M1 nibbles + FP32 scales and **`8,560` hardware `fp4x2` + FP16 MMA attend calls**) alongside our GDN champion (`930` live calls, audited in Section 6) into live `vLLM` serving `Qwen/Qwen4-35B-A3B-FP8`, and ran a **24-task stratified paired evaluation** from `QuantCliff-128K` (`temperature=0.0`, deterministic sandbox grading, zero LLM judges).
+Faster 4-bit storage only matters if coding accuracy holds up and live serving stays fast. We wired our kernels into `vLLM` to grade 128K parity on `QuantCliff-128K` and measured the latency tax when sparse attention reads only a small slice of the cache.
+
+In [Report No. 1](/research/01-qwen4-quantcliff-curve#3-isolated-128k-kv-cache-sweep-8-bit-is-free-4-bit-is-a-trap), naive `Q4_0` KV quantization in `llama.cpp` lost `-6.5 pp` at 128K while decoding `4.3x` slower. To test NVFP4 E2M1 group-16 end to end, we wired our `sm_120a` KV4 extension (**`5,920` pack-scatter calls** into 4-bit E2M1 nibbles + FP32 scales; **`8,560` hardware `fp4x2` + FP16 MMA attend calls**) plus our GDN champion (`930` live calls, Section 6) into live `vLLM` serving `Qwen/Qwen4-35B-A3B-FP8` on a **24-task stratified paired eval** from `QuantCliff-128K` (`temperature=0.0`, deterministic sandbox grading, zero LLM judges).
 
 <figure data-figure="quantcliff-kv4-parity"></figure>
 
-Both stacks pass **`21/24` (`87.5%`)** with **`0` regressions**, **`0` improvements**, and identical pillar splits (`15/16` / `93.75%` on `kv128k_repo`; `6/8` / `75.0%` on `precision_code`). Even at `131,072` tokens, where `2/4` tasks diverge on the first greedy token (`0.932724` mean probability cosine, `0.991571` shared logprob cosine; `0.975062` across all 24 tasks), all **`4/4`** still converge to functionally passing code in the sandbox.
+Both stacks pass **`21/24` (`87.5%`)** with **`0` regressions**, **`0` improvements**, and identical pillar splits (`15/16` / `93.75%` on `kv128k_repo`; `6/8` / `75.0%` on `precision_code`). Even at `131,072` tokens, where `2/4` tasks diverge on the first greedy token (`0.932724` mean probability cosine, `0.991571` shared logprob cosine; `0.975062` across all 24), all **`4/4`** converge to passing sandbox code.
 
 <details>
 <summary>Inspect complete 24-task QuantCliff-128K paired table (task IDs, depths, cosines)</summary>
@@ -245,7 +255,7 @@ Both stacks pass **`21/24` (`87.5%`)** with **`0` regressions**, **`0` improveme
 
 ### Honest Caveat: Why QSA Sparse Attention Needs a Fused Kernel
 
-We report the exact end-to-end throughput of our Python monkeypatch KV4 hook on `Qwen4-35B-A3B-FP8` without hiding the regression (triplets show `8K / 32K / 128K`):
+Here is the unedited inter-token latency (ITL, milliseconds per generated token) of our Python monkeypatch KV4 hook on `Qwen4-35B-A3B-FP8` (`8K / 32K / 128K` triplets):
 
 | Batch | Stock QSA ITL (`ms`) | KV4 Hook ITL (`ms`) | `tok/s` Delta | Root Cause |
 | :--- | ---: | ---: | ---: | :--- |
@@ -253,22 +263,24 @@ We report the exact end-to-end throughput of our Python monkeypatch KV4 hook on 
 | `bs=4` | 9.01 / 10.23 / 16.40 | 12.83 / 14.41 / 21.71 | -29.73% to -24.45% | Same eager sparse gather tax while QSA attends to only 2,048 of 131,072 tokens |
 | `bs=16` | 16.99 / 29.80 / 50.72 | 23.27 / 32.51 / 66.55 | -27.00% to -8.33% | Needs a fused `qsa_prepare` + indirect KV4 block gather CUDA kernel |
 
-- **VRAM capacity applies to both sparse and dense models:** Qwen4's QSA indexer attends to `2,048` tokens per step (`compress_ratio=4, block_topk=512`, `1.56%` of `128K`), yet **all `131,072` tokens stay resident in KV VRAM** so future steps can select any block. NVFP4 KV4 therefore delivers its full `3.112x` BF16 / `1.655x` FP8 capacity gain immediately.
-- **Latency payoff splits by sparsity:** Dense 128K models (Llama, Qwen3-Dense, Gemma, DeepSeek-style full layers) read all `131,072` tokens contiguously and capture Section 4's full decode speedup directly (`-7.803 ms/step` across 10 `D=256` layers). Sparse QSA models pay `~3.5 to 3.7 ms/tok` under an un-fused Python hook over `2,048` tokens and require a fused `qsa_prepare + KV4 indirect gather` CUDA kernel.
+- **VRAM capacity applies to both sparse and dense models:** Qwen4's QSA indexer attends to `2,048` tokens per step (`compress_ratio=4, block_topk=512`, `1.56%` of `128K`), yet **all `131,072` tokens stay resident in VRAM** so future steps can pick any block, giving the full `3.112x` BF16 / `1.655x` FP8 capacity gain today.
+- **Latency payoff splits by sparsity:** Dense 128K models (Llama, Qwen3-Dense, Gemma, DeepSeek-style full layers) read all `131,072` tokens contiguously and capture Section 4's full speedup (`-7.803 ms/step` across 10 `D=256` layers). Sparse QSA models pay `~3.5 to 3.7 ms/tok` under an un-fused Python hook over `2,048` tokens and need a fused `qsa_prepare + KV4 indirect gather` CUDA kernel.
 
 ---
 
-## 6. Gated DeltaNet Recurrent Decode (`gdn_recurrent_sm120`) and Amdahl's Law
+## 6. Gated DeltaNet Decode and Amdahl's Law: Fast Kernel, Sub-1% E2E Gain
 
-The remaining **30 layers** of `Qwen/Qwen4-35B-A3B-FP8` are Gated DeltaNet (GDN) linear-attention layers (`H_k=16`, `H_v=32`, `K=128`, `V=128`). On every decode step (`T=1`), each layer streams an FP32 recurrent state `[B, H_v, K, V]` (`2 MiB` per batch element) out of GDDR7, updates it via the delta rule, and writes it back.
+Not every faster kernel moves full-model latency. On Qwen4's 30 linear-attention layers (`gdn_recurrent_sm120`), our champion beat stock `vLLM` by up to `18%` in isolation, yet live throughput moved under `1%` because those layers are a small slice of each step.
+
+The remaining **30 layers** of `Qwen/Qwen4-35B-A3B-FP8` are Gated DeltaNet (GDN) layers (`H_k=16`, `H_v=32`, `K=128`, `V=128`). On every decode step (`T=1`), each layer streams a fixed-size FP32 recurrent state `[B, H_v, K, V]` (`2 MiB` per batch element) from GDDR7, applies the delta rule, and writes it back.
 
 ### Algebraic Overlap and Cold-L2 Physics
 
-Across `25` candidates (`22` passing all 5 gates), Gen 2 champion **`gdn_gen2_i2_bv32_alg_stream`** (`island_2_memory_fused`) paired **single-pass algebraic overlap** (computing `v_pred = S @ k`, `o_base = S @ q`, and `qk_dot = q . k` in one pass over each `BLOCK_V=32` state tile to form `o = g * o_base + beta * (v - g * v_pred) * qk_dot` without re-reading `S`) with **streaming cache hints** (`evict_first` on the large state tensor so 30 layers do not thrash L2; `evict_last` on small vectors `q`, `k`, `g`, `beta`).
+Across `25` candidates (`22` passing all 5 gates), Gen 2 champion **`gdn_gen2_i2_bv32_alg_stream`** (`island_2_memory_fused`) paired **single-pass algebraic overlap** (`v_pred = S @ k`, `o_base = S @ q`, `qk_dot = q . k` in one pass over each `BLOCK_V=32` tile to form `o = g * o_base + beta * (v - g * v_pred) * qk_dot` without re-reading `S`) with **streaming cache hints** (`evict_first` on large state so 30 layers do not thrash L2; `evict_last` on `q`, `k`, `g`, `beta`).
 
-Against `fla 0.6.1`, it lifted hidden held-out geomean from `1.0204x` to **`1.0831x`** (`1.0576x` dev), peaking at **`1,310.72 GB/s` (`90.12%`** of roofline) on `ho_bs64_t1` and `1.1469x` on `ho_bs4_t1_varlen` (`max_abs_err = 9.54e-07`, `min_cos_sim = 0.99999986`). On `ncu`, active warps rose `36.11% -> 53.27%` while `stall_long_scoreboard` fell `67.72% -> 55.15%`.
+Against `fla 0.6.1`, hidden held-out geomean rose from `1.0204x` to **`1.0831x`** (`1.0576x` dev), peaking at **`1,310.72 GB/s` (`90.12%`** roofline) on `ho_bs64_t1` and `1.1469x` on `ho_bs4_t1_varlen` (`max_abs_err = 9.54e-07`, `min_cos_sim = 0.99999986`). On `ncu`, active warps rose `36.11% -> 53.27%` as `stall_long_scoreboard` dropped `67.72% -> 55.15%`.
 
-Step 4 (`BLOCK_V=4, num_warps=2` for `B*HV <= 512`; `BLOCK_V=16, num_warps=4` above; plus `tl.rsqrt`) exposes a sharp warm-L2 vs cold-L2 inversion. Looping one layer in warm L2 makes `evict_first` look `2x` slower (`0.554x` vs FLA at `bs=16`; `0.489x` vs stock vLLM at `bs=32`), because it deliberately bypasses L2. Under realistic cold-L2 CUDA Graphs (`256 MiB` flush matching a 40-layer pass where MoE weights and 29 other GDN layers evict state before the next token), the champion wins across every batch size (`1.000x to 1.219x` vs `fla 0.6.1`; `1.008x to 1.182x` vs stock `vLLM`), with **`0.0` max state error** (`1.5e-5` to `6.1e-5` BF16 output error) and **`1.000000`** live step-0 greedy parity across `930` live calls (`max_shared_logprob_diff = 0.0`).
+Step 4 (`BLOCK_V=4, num_warps=2` for `B*HV <= 512`; `BLOCK_V=16, num_warps=4` above; plus `tl.rsqrt`) exposes a sharp warm- vs cold-L2 inversion: looping one layer in warm L2 makes `evict_first` look `2x` slower (`0.554x` vs FLA at `bs=16`; `0.489x` vs stock vLLM at `bs=32`), because it bypasses L2. Under realistic cold-L2 CUDA Graphs (`256 MiB` flush matching a 40-layer pass), the champion wins every batch size (`1.000x to 1.219x` vs `fla 0.6.1`; `1.008x to 1.182x` vs stock `vLLM`), with **`0.0` max state error** (`1.5e-5` to `6.1e-5` BF16 output error) and **`1.000000`** step-0 greedy parity across `930` live calls (`max_shared_logprob_diff = 0.0`).
 
 <details>
 <summary>Inspect full 10-shape single-layer GDN microbenchmarks (fla 0.6.1 and stock vLLM)</summary>
