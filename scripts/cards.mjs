@@ -5,13 +5,17 @@
 //
 //   npm run cards -- path/to/captures
 //
-// Every capture found is brought down to 1200 x 630 and saved as public/images/og-<name>.jpg.
+// Every capture found is brought down to 1200 x 630 and saved as public/images/og-<print>.jpg.
 // The chroma is kept at full resolution so that brass type on basalt stays sharp.
+//
+// A print is named after its card. A card that was drawn again from nothing takes a new name
+// (report-02 is on its second drawing), so that no chat app which keeps a preview by its address
+// can go on showing the old one. Name the new file in the page's ogImage too.
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import sharp from "sharp";
 
-const CARDS = ["nodelike", "report-01", "report-02", "research", "upstream"];
+const CARDS = { nodelike: "nodelike", "report-01": "report-01", "report-02": "report-02-v2", research: "research", upstream: "upstream" };
 const WIDTH = 1200;
 const HEIGHT = 630;
 const QUALITY = 90;
@@ -23,7 +27,7 @@ if (!folder) {
 }
 
 let printed = 0;
-for (const card of CARDS) {
+for (const [card, name] of Object.entries(CARDS)) {
     const capture = resolve(folder, `${card}.png`);
     if (!existsSync(capture)) {
         console.warn(`cards: no capture for ${card}, left as it is`);
@@ -34,7 +38,7 @@ for (const card of CARDS) {
         console.error(`cards: ${capture} is ${width} x ${height}, expected ${WIDTH * 2} x ${HEIGHT * 2}`);
         process.exit(1);
     }
-    const print = `public/images/og-${card}.jpg`;
+    const print = `public/images/og-${name}.jpg`;
     const { size } = await sharp(capture)
         .resize(WIDTH, HEIGHT, { kernel: "lanczos3" })
         .jpeg({ quality: QUALITY, chromaSubsampling: "4:4:4", mozjpeg: true })

@@ -1,9 +1,19 @@
 ---
 number: 2
-title: "Anumana-KernelLab on Blackwell sm_120 (Sanitizer-Gated Kernel Evolution, 4-Bit Paged KV, and 128K E2E Reality)"
-shortTitle: "Anumana-KernelLab on Blackwell sm_120"
+title: "Autonomous GPU Kernels on Blackwell (102 minutes of closed-loop kernel search, 4-bit paged KV cache, and what actually survives 128K inference)"
+shortTitle: "Autonomous GPU Kernels on Blackwell"
 description: "55 GPU-verified candidates in 1.70 hours on a single 96 GB RTX PRO 6000 Blackwell: 5 unsafe kernels caught by 4-tool compute-sanitizer, 1.27x to 1.78x dense 128K KV4 paged decode speedup at 3.11x BF16 KV capacity, 0 regressions on QuantCliff-128K, and an Amdahl's Law audit of live 40-layer Qwen4-35B-A3B-FP8 decode."
 summary: "55 GPU-verified kernel candidates evolved in 102 minutes on one 96 GB Blackwell sm_120 GPU. Four-tool compute-sanitizer caught 5 unsafe candidates (11.4%) that passed numerical fuzzing. The surviving NVFP4 paged-decode kernel beats FlashInfer FP8 E4M3 by 1.27x to 1.78x at 131K context, expands live 96 GB vLLM capacity to 6.91M KV tokens (3.11x BF16, 1.66x FP8), and scores 21/24 vs 21/24 (0 regressions, 4/4 at 131K) on QuantCliff-128K."
+deck: "We let an autonomous loop write, fuzz, sanitize, and benchmark 55 CUDA and Triton kernels on one 96 GB Blackwell GPU. Here is what got faster at 128K, what silently broke memory safety, and what barely moved the needle end to end."
+highlights:
+  - metric: "1.78x"
+    label: "peak 131K KV decode speedup vs FlashInfer FP8"
+  - metric: "3.11x"
+    label: "live 96 GB KV capacity vs BF16 (6.91M tokens)"
+  - metric: "5 / 44"
+    label: "fuzz-passing kernels caught by sanitizer"
+  - metric: "21 / 24"
+    label: "QuantCliff-128K parity (0 regressions)"
 publishedAt: 2026-12-11
 model: "Qwen/Qwen4-35B-A3B-FP8"
 tasksRun: "55 kernels (Campaign 01) + 24 paired QuantCliff-128K + 9 E2E shapes"
@@ -11,10 +21,12 @@ engines: ["vLLM 0.35.0rc1", "FlashInfer 0.7.6 / 0.7.7", "FLA 0.6.1", "Triton 3.8
 hardware: ["GCP G4 RTX PRO 6000 Blackwell 96GB (sm_120)"]
 benchmark: "Anumana-KernelLab 5-Gate + QuantCliff-128K"
 figure: "kernellab-evolution"
-ogImage: "/images/og-report-02.jpg"
-ogImageAlt: "Anumana Report No. 2. Anumana-KernelLab on Blackwell sm_120: 55 GPU-verified kernels in 1.70 hours, 5 unsafe kernels caught by 4-tool compute-sanitizer, 1.27x to 1.78x dense 128K KV4 paged decode speedup at 3.11x BF16 KV capacity, and 21/24 vs 21/24 zero-regression parity on QuantCliff-128K."
+ogImage: "/images/og-report-02-v2.jpg"
+ogImageAlt: "Nodelike Report No. 2. Autonomous GPU Kernels on Blackwell. 55 candidates evolved in 102 minutes on one 96 GB GPU. Three figures on a rule: 1.78x peak 128K decode speedup, 3.11x KV cache capacity, and 5 of 44 silent bugs caught."
 ogImageWidth: 1200
 ogImageHeight: 630
+ogTitle: "Autonomous GPU Kernels on Blackwell | Nodelike"
+ogDescription: "An autonomous loop evolved 55 GPU kernels in 102 minutes on one 96 GB Blackwell GPU: up to 1.78x faster 128K KV decode, 3.11x KV capacity, 0 accuracy loss, and 5 silent memory bugs caught."
 findings:
   - metric: "1.67x"
     label: "Dense 128K KV4 decode vs FlashInfer FP8"
@@ -42,6 +54,12 @@ draft: false
 Automated GPU kernel search papers usually end at a warm-cache microbenchmark table. A candidate beats a library call on three hand-picked shapes, nobody runs `compute-sanitizer`, nobody flushes the L2 cache, and nobody wires the kernel into a live 40-layer serving engine to see whether Amdahl's Law or end-to-end sparsity wipes out the headline gain.
 
 We built `Anumana-KernelLab` to test what a closed-loop evolutionary kernel researcher actually produces when every candidate faces an immutable 5-gate verifier on real Blackwell `sm_120` silicon (NVIDIA RTX PRO 6000 Blackwell Server Edition, 96 GB GDDR7, `1,454.34 GB/s` empirical streaming roofline), followed by live integration into `vLLM` serving `Qwen/Qwen4-35B-A3B-FP8` and paired grading on `QuantCliff-128K`.
+
+### The 30-Second Takeaway
+
+- **The safety catch.** 5 of the 44 kernels that passed numerical fuzzing still failed `compute-sanitizer`: three raced on shared memory and two hit invalid CUDA handles. A speed-only harness would have ranked all five.
+- **The real win on 4-bit KV.** One 96 GB card holds 3.11x the KV cache of BF16 with 0 regressions on QuantCliff-128K, and the decode kernel runs up to 1.78x faster than FlashInfer FP8 on dense attention. Sparse Qwen4 still needs a fused kernel to turn that into speed.
+- **The honest Amdahl's Law check on GDN.** The evolved Gated DeltaNet kernel beats stock vLLM by up to 1.18x in isolation, but those layers are about 5% of a decode step, so live throughput moved by under 1%.
 
 ### Executive Summary
 

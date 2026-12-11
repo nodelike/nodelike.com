@@ -6,6 +6,9 @@ import { site } from "../data/site";
 export interface Props {
     title?: string;
     description?: string;
+    /** What a shared link says in a chat or a feed. Each falls back to the page's own. */
+    shareTitle?: string;
+    shareDescription?: string;
     image?: string;
     imageAlt?: string;
     imageWidth?: number;
@@ -20,6 +23,8 @@ export interface Props {
 const {
     title,
     description = site.description,
+    shareTitle = title ?? `Nodelike | ${site.tagline}`,
+    shareDescription = description,
     image = site.ogImage,
     imageAlt = "The Nodelike emblem and wordmark above a great stone sundial at night, its edges lit in brass. The gnomon stands between the two halves of one line: Independent AI systems studio. Open inference lab.",
     imageWidth = 1200,
@@ -31,7 +36,6 @@ const {
 } = Astro.props;
 
 const fullTitle = title ? `${title} | Nodelike` : `Nodelike | ${site.tagline}`;
-const shareTitle = title ?? `Nodelike | ${site.tagline}`;
 const canonical = new URL(Astro.url.pathname.replace(/\.html$/, "").replace(/\/index$/, "/"), site.url).href;
 // The print of the cards a page is shared with. Unfurlers keep a card by its address, so the
 // number goes up whenever the cards in public/images are reprinted, and they fetch the new one.
@@ -74,7 +78,7 @@ const organizationJson = JSON.stringify(organization).replace(/</g, "\\u003c");
 <meta property="og:site_name" content="Nodelike" />
 <meta property="og:type" content={type} />
 <meta property="og:title" content={shareTitle} />
-<meta property="og:description" content={description} />
+<meta property="og:description" content={shareDescription} />
 <meta property="og:url" content={canonical} />
 <meta property="og:image" content={imageUrl} />
 <meta property="og:image:secure_url" content={imageUrl} />
@@ -90,7 +94,7 @@ const organizationJson = JSON.stringify(organization).replace(/</g, "\\u003c");
 <meta name="twitter:site" content={site.twitter} />
 <meta name="twitter:creator" content={site.twitter} />
 <meta name="twitter:title" content={shareTitle} />
-<meta name="twitter:description" content={description} />
+<meta name="twitter:description" content={shareDescription} />
 <meta name="twitter:image" content={imageUrl} />
 <meta name="twitter:image:alt" content={imageAlt} />
 

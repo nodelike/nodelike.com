@@ -14,11 +14,13 @@ interface Props {
     tone?: "night" | "basalt";
     /** Set after the wordmark, behind a rule: the part of Nodelike the card speaks for. */
     section?: string;
-    /** Where the card leads, set at the far end of the head. */
-    address: string;
+    /** Where the card leads, set at the far end of the head. A poster leaves it out. */
+    address?: string;
+    /** A card drawn to be read in a chat preview on a phone. See the rules under "A poster". */
+    poster?: boolean;
 }
 
-const { title, tone = "basalt", section, address } = Astro.props;
+const { title, tone = "basalt", section, address, poster = false } = Astro.props;
 ---
 
 <!doctype html>
@@ -29,14 +31,14 @@ const { title, tone = "basalt", section, address } = Astro.props;
         <title>{title}</title>
     </head>
     <body>
-        <main class="card" data-tone={tone}>
+        <main class="card" data-tone={tone} data-poster={poster ? "" : undefined}>
             <slot name="plate" />
             <header class="head">
                 <p class="lockup">
                     <Emblem /><span class="word">Nodelike</span>
                     {section && <span class="section">{section}</span>}
                 </p>
-                <p class="address">{address}</p>
+                {address && <p class="address">{address}</p>}
             </header>
             <slot />
         </main>
@@ -135,5 +137,44 @@ const { title, tone = "basalt", section, address } = Astro.props;
         line-height: 1;
         letter-spacing: 0.012em;
         color: var(--dim);
+    }
+
+    /* A poster. A chat app shows a card about 320px wide, a quarter of the size it is drawn at,
+       and rounds its corners. So a poster keeps everything 64px or more from every edge, sets
+       nothing below 25px, and uses two colours of type: ivory for what it
+       says and silver for what explains it. Brass is kept for a line, never for words. */
+    .card[data-poster] {
+        --ivory: #f5f2eb;
+        --silver: #c9cdd4;
+        --obsidian: #0a0b0d;
+        color: var(--ivory);
+        background-color: var(--obsidian);
+    }
+
+    .card[data-poster] .head {
+        inset: 64px 72px auto;
+    }
+
+    .card[data-poster] .lockup {
+        font-size: 25px;
+        font-weight: 550;
+    }
+
+    /* On a poster the section is no aside. It is the second half of one line of capitals, set
+       off from the word by a point. */
+    .card[data-poster] .section {
+        margin-left: 0;
+        padding-left: 0;
+        border-left: 0;
+        font-size: inherit;
+        font-weight: inherit;
+        letter-spacing: inherit;
+        text-transform: inherit;
+        color: var(--silver);
+    }
+
+    .card[data-poster] .section::before {
+        margin-inline: 0.5em 0.72em;
+        content: "\00b7";
     }
 </style>

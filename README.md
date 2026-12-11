@@ -53,7 +53,7 @@ The social cards are drawn as pages too, one each in `src/figures/cards/`, on th
 | --- | --- | --- |
 | `nodelike` | `public/images/og-nodelike.jpg` | `/` and any page that names no card of its own |
 | `report-01` | `public/images/og-report-01.jpg` | Report No. 1 (the overall curve, from `src/data/curve.ts`) |
-| `report-02` | `public/images/og-report-02.jpg` | Report No. 2 (the KV4 climb toward the roofline, from `src/data/kernellab.ts`) |
+| `report-02` | `public/images/og-report-02-v2.jpg` | Report No. 2 (a poster: title, one line, and three figures from `src/data/kernellab.ts`) |
 | `research` | `public/images/og-research.jpg` | `/research` |
 | `upstream` | `public/images/og-upstream.jpg` | `/upstream` (the engines, from the ledger snapshot, and no counts) |
 
@@ -65,7 +65,11 @@ npm run cards -- path/to/captures
 
 It brings each capture down to 1200 x 630 and saves the JPEG in `public/images/`. A new card needs its page, its name in the `cards` list of `astro.config.mjs`, and its name in `scripts/cards.mjs`. A report names its card in frontmatter (`ogImage`, `ogImageAlt`, `ogImageWidth`, `ogImageHeight`); a page passes `image` and `imageAlt` to the `Base` layout.
 
-X, Slack, and the rest keep a card by its address and do not look again. After a reprint, raise `CARDS_PRINT` in `src/components/Head.astro`: it is the `?v=` on every `og:image` and `twitter:image`, and a new number makes them fetch the new print. The files keep their names.
+X, Slack, and the rest keep a card by its address and do not look again. After a reprint, raise `CARDS_PRINT` in `src/components/Head.astro`: it is the `?v=` on every `og:image` and `twitter:image`, and a new number makes them fetch the new print. The files keep their names. A card that is drawn again from nothing takes a new file name instead (`og-report-02-v2.jpg`), set beside its page in `scripts/cards.mjs` and in the report's `ogImage`, because some chat apps ignore the `?v=`.
+
+A card that will mostly be met in a chat on a phone is drawn as a poster: pass `poster` to `Card.astro`. A chat preview is about 320px wide, a quarter of the card, with rounded corners. So a poster keeps everything 64px or more from every edge, sets no type below 25px, and carries a title, one line, and at most three figures. Check a print at 320px wide before shipping it.
+
+A shared link can say something plainer than the page it leads to. A report may set `ogTitle` and `ogDescription` in frontmatter, and a page may pass `shareTitle` and `shareDescription` to the `Base` layout. They fill `og:title`, `og:description` and their `twitter:` twins only. The page's `<title>` and meta description stay its own.
 
 ### The emblem
 
@@ -74,6 +78,8 @@ The mark is 03 Neural Loop: one line folded into an N, its return passing under 
 ## Add a research report
 
 Drop a Markdown file into `src/content/reports/`. The frontmatter schema lives in `src/content.config.ts`: number, title, summary, model, tasks run, engines, hardware, a lead figure by its name in `src/components/charts/index.ts` (or a hero photograph under `src/assets/`), headline findings, and links. The report gets its own page at `/research/<file-name>`, a row on `/research`, an OpenGraph card, and a sitemap entry. Wide tables scroll inside their own frame and code blocks get a copy button without any extra markup.
+
+A report opens on its `summary`. If the summary is dense, give the report a `deck` (a sentence or two in plain words, set under the title in its place) and up to four `highlights` (a figure and a short label each, set as a strip under the deck: four across, two by two on a phone). Both are optional, and a report without them is laid out as before.
 
 Studies that are planned but not yet published are listed in `src/data/projects.ts`.
 

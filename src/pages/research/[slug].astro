@@ -54,6 +54,8 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
 <Base
     title={data.shortTitle}
     description={data.description}
+    shareTitle={data.ogTitle}
+    shareDescription={data.ogDescription}
     type="article"
     image={data.ogImage}
     imageAlt={data.ogImageAlt}
@@ -71,7 +73,19 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
             </p>
             <h1 class="display">{data.shortTitle}</h1>
             {subtitle && <p class="subtitle">{subtitle}</p>}
-            <p class="lede">{data.summary}</p>
+            <p class="lede">{data.deck ?? data.summary}</p>
+            {
+                data.highlights.length > 0 && (
+                    <dl class="highlights">
+                        {data.highlights.map((h) => (
+                            <div>
+                                <dt>{h.label}</dt>
+                                <dd>{h.metric}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                )
+            }
         </header>
 
         <div class="wrap">
@@ -216,6 +230,49 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         line-height: 1.5;
         letter-spacing: 0;
         font-weight: 400;
+    }
+
+    /* The figures to leave with: one strip between two rules, four across, and two by two on a
+       phone. Each figure stands over its label, though the label is named first in the markup. */
+    .highlights {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        max-width: 66rem;
+        margin: clamp(2.25rem, 4.5vw, 3.5rem) auto 0;
+        border-block: 1px solid var(--line);
+    }
+
+    .highlights div {
+        display: flex;
+        flex-direction: column-reverse;
+        justify-content: flex-end;
+        gap: 0.7rem;
+        padding: clamp(1.4rem, 2.4vw, 2rem) clamp(0.75rem, 1.6vw, 1.5rem);
+    }
+
+    .highlights div + div {
+        border-left: 1px solid var(--line);
+    }
+
+    .highlights dd {
+        font-size: clamp(2.125rem, 3.7vw, 3.25rem);
+        font-weight: 320;
+        line-height: 1;
+        letter-spacing: -0.03em;
+        font-variant-numeric: lining-nums tabular-nums;
+        white-space: nowrap;
+    }
+
+    .highlights dt {
+        max-width: 15em;
+        margin-inline: auto;
+        font-family: var(--sans);
+        font-size: 0.875rem;
+        line-height: 1.4;
+        font-weight: 450;
+        letter-spacing: 0.006em;
+        text-wrap: balance;
+        color: color-mix(in srgb, var(--fg) 72%, transparent);
     }
 
     /* The reading column */
@@ -375,6 +432,41 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         font-family: var(--sans);
         font-size: 0.9375rem;
         font-weight: 450;
+    }
+
+    /* On a phone the title page is drawn close, so that the title, the deck and the strip of
+       figures are all met on the first screen. */
+    @media (max-width: 44rem) {
+        .title-page {
+            padding-top: 2.25rem;
+        }
+
+        .title-page .label {
+            column-gap: 1rem;
+        }
+
+        .highlights {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            margin-top: 2rem;
+        }
+
+        .highlights div {
+            gap: 0.5rem;
+            padding: 1.1rem 0.5rem 1.15rem;
+        }
+
+        .highlights div + div:nth-child(odd) {
+            border-left: 0;
+        }
+
+        .highlights div:nth-child(n + 3) {
+            border-top: 1px solid var(--line);
+        }
+
+        .highlights dt {
+            font-size: 0.8125rem;
+            line-height: 1.35;
+        }
     }
 
     @media (max-width: 36rem) {

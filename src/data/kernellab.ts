@@ -2451,10 +2451,10 @@ export const parityTasks: ParityTask[] = [
     },
 ];
 
-/** The words of the social card, src/figures/cards/report-02.astro. */
+/** The words of the social card, src/figures/cards/report-02.astro. Its figures are read from the numbers above. */
 export const card = {
-    section: "Anumana Report No. 2",
-    headline: "Anumana-KernelLab on sm_120:",
-    headlineBrass: "1.78x KV4, 3.11x cache, 5 hazards caught.",
-    foot: ["55 GPU candidates", "4-tool compute-sanitizer", "21/24 QuantCliff-128K parity"],
+    section: "Report No. 2",
+    headline: ["Autonomous GPU Kernels", "on Blackwell"],
+    line: "candidates evolved in 102 minutes on one 96 GB GPU",
+    labels: { decode: "peak 128K decode speedup", capacity: "KV cache capacity", caught: "silent bugs caught" },
 };

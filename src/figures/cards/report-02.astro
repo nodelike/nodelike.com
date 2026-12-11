@@ -1,182 +1,162 @@
 ---
-// The card of Report No. 2: the climb of the KV4 kernel toward the GDDR7 roofline, six named
-// kernels on one line, drawn from the numbers in src/data/kernellab.ts. The line is chalk because
-// it held. The only brass on the card is what the verifier threw out: the five kernels that
-// passed fuzzing and failed compute-sanitizer, and the words that say so.
+// The card of Report No. 2, a poster: it is read on a phone, in a chat, at a quarter of its
+// size. So it says three things and no more. What the report is, in the serif. What was done, in
+// one line. And three figures on a rule, each read from the numbers in src/data/kernellab.ts.
+// The only brass is a stair beside the title, one step for each generation of the KV4 search. It
+// is an ornament and claims to be no chart: it has no scale, and every step is the same.
 import Card from "./Card.astro";
-import { campaign, card, kv4Milestones, rooflineGbs, tracks } from "../../data/kernellab";
+import { campaign, card, kv4Speedup, kvFormats, tracks } from "../../data/kernellab";
 
-// One point of the roofline is the same height all along the line.
-const PP = 1.5;
-const STEP = 166;
-const LEFT = 36;
-const TOP = 56;
-const WIDTH = 1080;
+const times = (value: number) => `${value.toFixed(2)}x`;
 
-const best = Math.max(...kv4Milestones.map((m) => m.rooflinePct));
-const marks = kv4Milestones.map((m, i) => {
-    const peak = tracks.kv4.find((c) => c.candidateId === m.candidateId)?.heldoutEffectiveGbsMax;
-    if (peak == null) throw new Error(`The card names ${m.candidateId}, which Campaign 01 never timed on held-out shapes.`);
-    return { ...m, gbs: peak, x: LEFT + STEP * i, y: TOP + (best - m.rooflinePct) * PP };
-});
-const last = marks.length - 1;
-const lowest = Math.max(...marks.map((m) => m.y));
-const NAMES = lowest + 56;
-const HEIGHT = NAMES + 34;
-const points = marks.map((m) => `${m.x},${m.y}`).join(" ");
-const gbs = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// The speedup the card names is the heaviest shape of Step 4: the largest batch at the longest
+// context on standard heads, under warm CUDA Graphs. It is the top of the range the report gives.
+const longest = Math.max(...kv4Speedup.d128.map((shape) => shape.sl));
+const heaviest = kv4Speedup.d128.filter((shape) => shape.sl === longest).sort((a, b) => b.bs - a.bs)[0];
+const capacity = kvFormats.find((format) => format.id === "kv4")?.vsBf16;
+if (!heaviest || capacity == null) throw new Error("The card of Report No. 2 reads the KV4 speedup and capacity, and one of them is missing.");
+// Caught by the sanitizer, out of every kernel that had already passed numerical fuzzing.
+const passedFuzzing = campaign.totalCandidatesEvaluated - campaign.totalGate2FuzzCatches;
 
-// The catches, one diamond each.
-const DIAMOND = 9;
-const caught = Array.from({ length: campaign.totalSanitizerCatches }, (_, i) => LEFT + 4 + i * 30);
-const diamond = (x: number, y: number) => `${x},${y - DIAMOND} ${x + DIAMOND},${y} ${x},${y + DIAMOND} ${x - DIAMOND},${y}`;
+const stats = [
+    { figure: times(heaviest.cgWarmSpeedup), label: card.labels.decode },
+    { figure: times(capacity), label: card.labels.capacity },
+    { figure: `${campaign.totalSanitizerCatches} / ${passedFuzzing}`, label: card.labels.caught },
+];
+
+// The stair: a tread and a riser for every generation after the seeds, and a landing at the top.
+const STAIR = { width: 351, height: 84 };
+const generations = Math.max(...tracks.kv4.map((candidate) => candidate.generation));
+const tread = STAIR.width / (generations + 1);
+const riser = STAIR.height / generations;
+const stair = `M0,${STAIR.height} ${`h${tread} v${-riser} `.repeat(generations)}h${tread}`;
 ---
 
-<Card title="Card: Report No. 2" section={card.section} address="nodelike.com/research">
-    <h1 class="title">{card.headline} <span>{card.headlineBrass}</span></h1>
+<Card title="Card: Report No. 2" tone="night" section={card.section} poster>
+    <div slot="plate" class="ground"></div>
 
-    <svg
-        class="climb"
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        width={WIDTH}
-        height={HEIGHT}
-        role="img"
-        aria-label="Held-out speed of six KV4 kernels as a share of the GDDR7 roofline"
-    >
-        <g class="caught">
-            {caught.map((x) => <polygon points={diamond(x, 30)} />)}
-            <text x={(caught[caught.length - 1] ?? LEFT) + 26} y={37}>
-                passed fuzzing, failed compute-sanitizer
-            </text>
-        </g>
-        <polyline points={points}></polyline>
-        {
-            marks.map((m, i) => (
-                <g class:list={{ champion: i === last }}>
-                    <circle cx={m.x} cy={m.y} r={i === last ? 10 : 7.5} />
-                    {i === last ? (
-                        <text class="value" x={m.x + 28} y={m.y + 21}>
-                            {m.rooflinePct.toFixed(2)}%
-                        </text>
-                    ) : (
-                        <text class="value" x={m.x} y={m.y - 21} text-anchor="middle">
-                            {m.rooflinePct.toFixed(2)}
-                        </text>
-                    )}
-                    <text class="name" x={m.x} y={NAMES} text-anchor="middle">
-                        {m.label}
-                    </text>
-                    <text class="rate" x={m.x} y={NAMES + 27} text-anchor="middle">
-                        {gbs(m.gbs)} GB/s
-                    </text>
-                </g>
-            ))
-        }
-        <text class="roof" x={(marks[last]?.x ?? 0) + 30} y={(marks[last]?.y ?? 0) + 52}>
-            of {gbs(rooflineGbs)} GB/s
-        </text>
+    <h1 class="title">{card.headline.map((line) => <span>{line}</span>)}</h1>
+    <p class="line">{campaign.totalCandidatesEvaluated} {card.line}</p>
+
+    <svg class="stair" viewBox={`0 0 ${STAIR.width} ${STAIR.height}`} width={STAIR.width} height={STAIR.height} aria-hidden="true">
+        <path d={stair}></path>
+        <circle cx={STAIR.width} cy="0" r="5"></circle>
     </svg>
 
-    <p class="foot">
-        {card.foot.map((line) => <span>{line}</span>)}
-    </p>
+    <ul class="stats">
+        {
+            stats.map((stat) => (
+                <li>
+                    <b>{stat.figure}</b>
+                    <span>{stat.label}</span>
+                </li>
+            ))
+        }
+    </ul>
 </Card>
 
 <style>
+    /* Obsidian, lit like a wall in a gallery: one warm pool of light behind the title, and a
+       second, fainter, rising from the corner the figures end in. */
+    .ground {
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        background:
+            radial-gradient(58% 78% at 26% 36%, rgb(212 174 90 / 0.13), transparent 72%),
+            radial-gradient(46% 64% at 100% 108%, rgb(212 174 90 / 0.09), transparent 70%),
+            var(--obsidian);
+    }
+
+    /* Drawn at 100px and read at 26: the optical size is set for the reading, so the hairlines
+       of the serif are still lines when the card is a quarter of its size. */
     .title {
         position: absolute;
-        inset: 112px 60px auto;
-        font-size: 56px;
-        font-weight: 300;
-        line-height: 1.06;
-        letter-spacing: -0.03em;
-        text-wrap: wrap;
+        top: 124px;
+        left: 70px;
+        font-size: 100px;
+        font-weight: 400;
+        font-variation-settings: "opsz" 40;
+        line-height: 1;
+        letter-spacing: -0.032em;
+        color: var(--ivory);
     }
 
     .title span {
         display: block;
-        color: var(--brass);
+        white-space: nowrap;
     }
 
-    .climb {
+    .line {
         position: absolute;
-        top: 262px;
-        left: 60px;
+        top: 346px;
+        left: 72px;
+        font-family: var(--sans);
+        font-size: 31px;
+        font-weight: 470;
+        line-height: 1;
+        letter-spacing: 0.002em;
+        white-space: nowrap;
+        color: var(--silver);
+    }
+
+    /* Its last point stands on the right margin, so the dot is drawn inside it. */
+    .stair {
+        position: absolute;
+        top: 228px;
+        right: 77px;
         overflow: visible;
     }
 
-    polyline {
+    .stair path {
         fill: none;
-        stroke: var(--fg);
-        stroke-width: 5;
-        stroke-linecap: round;
-        stroke-linejoin: round;
+        stroke: var(--brass);
+        stroke-width: 2.5;
+        stroke-linejoin: miter;
+        stroke-linecap: square;
     }
 
-    circle {
-        fill: var(--fg);
-        stroke: var(--basalt);
-        stroke-width: 3;
-    }
-
-    /* As on the card of Report No. 1: the scores in the serif, what they belong to in mono. */
-    .value {
-        font-family: var(--serif);
-        font-size: 36px;
-        font-weight: 360;
-        letter-spacing: -0.025em;
-        font-variant-numeric: lining-nums tabular-nums;
-        fill: var(--fg);
-    }
-
-    .name {
-        font-family: var(--mono);
-        font-size: 19px;
-        font-weight: 480;
-        fill: var(--fg);
-    }
-
-    .rate,
-    .roof {
-        font-family: var(--mono);
-        font-size: 16px;
-        font-weight: 400;
-        fill: var(--dim);
-    }
-
-    .champion .value {
-        font-size: 68px;
-        font-weight: 340;
-        letter-spacing: -0.035em;
-    }
-
-    .caught polygon {
+    .stair circle {
         fill: var(--brass);
     }
 
-    .caught text {
-        font-family: var(--sans);
-        font-size: 20px;
-        font-weight: 450;
-        letter-spacing: 0.006em;
-        fill: var(--brass);
-    }
-
-    .foot {
+    .stats {
         position: absolute;
-        inset: auto 60px 40px;
-        display: flex;
-        gap: 0.85em;
-        font-family: var(--sans);
-        font-size: 22px;
-        font-weight: 450;
-        line-height: 1;
-        letter-spacing: 0.006em;
-        color: var(--dim);
+        inset: auto 72px 68px;
+        display: grid;
+        grid-template-columns: 1.2fr 1fr 1fr;
+        margin: 0;
+        padding: 28px 0 0;
+        list-style: none;
+        border-top: 1px solid rgb(245 242 235 / 0.34);
     }
 
-    .foot span + span::before {
-        margin-right: 0.85em;
-        content: "\00b7";
+    .stats li + li {
+        padding-left: 40px;
+        border-left: 1px solid rgb(245 242 235 / 0.2);
+    }
+
+    .stats b {
+        display: block;
+        font-size: 76px;
+        font-weight: 400;
+        font-variation-settings: "opsz" 40;
+        font-variant-numeric: lining-nums tabular-nums;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+        color: var(--ivory);
+    }
+
+    .stats span {
+        display: block;
+        margin-top: 17px;
+        font-family: var(--sans);
+        font-size: 28px;
+        font-weight: 470;
+        line-height: 1;
+        letter-spacing: 0.002em;
+        white-space: nowrap;
+        color: var(--silver);
     }
 </style>
