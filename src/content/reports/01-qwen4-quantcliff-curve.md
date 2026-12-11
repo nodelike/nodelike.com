@@ -1,5 +1,6 @@
 ---
 number: 1
+track: benchmarks
 title: "The Qwen4-35B-A3B Quantization Cliff (16-bit to 2.1-bit + 128K KV Sweep)"
 shortTitle: "The Qwen4-35B-A3B Quantization Cliff"
 description: "1,954 sandbox-verified runs of Qwen4-35B-A3B from BF16 down to 2.1 bpw across vLLM, llama.cpp, and oMLX, plus an isolated 128K KV-cache sweep. Flat to 3-bit, then it breaks."

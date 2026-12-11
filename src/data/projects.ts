@@ -1,4 +1,5 @@
 import { sikemuxHref } from "./site";
+import type { TrackId } from "./tracks";
 
 export interface Pillar {
     index: string;
@@ -68,8 +69,8 @@ export const tools = [
     },
 ];
 
-export const inProgress = [
-    { model: "Gemma-4-26B-A4B-it", study: "Post-training quantization vs official Google QAT checkpoints" },
-    { model: "Inkling-2-Mini", study: "3x looped MoE architecture, BF16 vs quantized on QuantCliff-128K" },
-    { model: "Nanbeige4.3-3B", study: "2x looped dense: BF16 vs quantized on QuantCliff-128K" },
+export const inProgress: { model: string; study: string; track: TrackId }[] = [
+    { model: "Gemma-4-26B-A4B-it", study: "Post-training quantization vs official Google QAT checkpoints", track: "benchmarks" },
+    { model: "Inkling-2-Mini", study: "3x looped MoE architecture, BF16 vs quantized on QuantCliff-128K", track: "benchmarks" },
+    { model: "Nanbeige4.3-3B", study: "2x looped dense: BF16 vs quantized on QuantCliff-128K", track: "benchmarks" },
 ];

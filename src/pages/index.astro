@@ -5,8 +5,10 @@ import Hero from "../components/Hero.astro";
 import Chapter from "../components/Chapter.astro";
 import LinkRow from "../components/LinkRow.astro";
 import Plate from "../components/Plate.astro";
+import TrackTag from "../components/TrackTag.astro";
 import Worktrees from "../components/Worktrees.astro";
 import { pillars, tools } from "../data/projects";
+import { researchTracks, trackHref } from "../data/tracks";
 import { upstream } from "../data/upstream";
 import { curve, curveTasks } from "../data/curve";
 import { campaign, kv4Milestones, rooflineGbs, tracks } from "../data/kernellab";
@@ -40,6 +42,24 @@ const caughtOn = (target: keyof typeof tracks) => tracks[target].filter((c) => c
 const best = Math.max(...curve.map((c) => c.pass));
 const worst = Math.min(...curve.map((c) => c.pass));
 
+// The studio in three lines, for a reader with five seconds: the product, then the two lanes
+// the lab publishes in.
+const parts = [
+    { key: "Product", name: sikemux.name, href: "#sikemux", line: "A native workspace for running a team of coding agents." },
+    {
+        key: `Track ${researchTracks.benchmarks.no}`,
+        name: researchTracks.benchmarks.name,
+        href: trackHref("benchmarks"),
+        line: "Open models measured on hardware you own, every score sandbox-verified.",
+    },
+    {
+        key: `Track ${researchTracks.kernels.no}`,
+        name: researchTracks.kernels.name,
+        href: trackHref("kernels"),
+        line: "Sanitizer-gated Blackwell kernels, and the fixes sent back upstream.",
+    },
+];
+
 const contents = [
     { no: "I", name: sikemux.name, kind: sikemux.kind, href: "#sikemux" },
     { no: "II", name: anumana.name, kind: anumana.kind, href: "#anumana" },
@@ -59,20 +79,42 @@ const contents = [
                 really do. The work is open, and every number here traces back to a run you can repeat.
             </p>
 
-            <ol class="contents">
-                {
-                    contents.map((row) => (
-                        <li>
-                            <a href={row.href}>
-                                <span class="c-no">{row.no}</span>
-                                <span class="c-name">{row.name}</span>
-                                <span class="c-dots" aria-hidden="true" />
-                                <span class="c-kind">{row.kind}</span>
-                            </a>
-                        </li>
-                    ))
-                }
-            </ol>
+            <div class="front">
+                <div class="parts">
+                    <p class="label">One product, two research tracks</p>
+                    <dl>
+                        {
+                            parts.map((part) => (
+                                <div>
+                                    <dt>{part.key}</dt>
+                                    <dd>
+                                        <a href={part.href}>{part.name}</a>
+                                        <span>{part.line}</span>
+                                    </dd>
+                                </div>
+                            ))
+                        }
+                    </dl>
+                </div>
+
+                <nav class="contents" aria-labelledby="contents-title">
+                    <p id="contents-title" class="label">On this page</p>
+                    <ol>
+                        {
+                            contents.map((row) => (
+                                <li>
+                                    <a href={row.href}>
+                                        <span class="c-no">{row.no}</span>
+                                        <span class="c-name">{row.name}</span>
+                                        <span class="c-dots" aria-hidden="true" />
+                                        <span class="c-kind">{row.kind}</span>
+                                    </a>
+                                </li>
+                            ))
+                        }
+                    </ol>
+                </nav>
+            </div>
         </div>
     </section>
 
@@ -160,6 +202,7 @@ const contents = [
     <section id="report" class="band report" data-tone="night">
         <div class="wrap">
             <Chapter no="IV" kind={`Anumana Report No. ${kernelLab.data.number}`} />
+            <TrackTag track={kernelLab.data.track} link class="lane" />
             <h2 class="heading">Fifty-five kernels.<br />Five were unsafe.</h2>
 
             <figure class="climb">
@@ -207,6 +250,7 @@ const contents = [
                 <span class="chapter-rule" aria-hidden="true"></span>
                 <span>Anumana Report No. {report.data.number}</span>
             </p>
+            <TrackTag track={report.data.track} link class="lane" />
             <h2 class="heading">Flat to three bits.<br />Then it breaks.</h2>
 
             <figure class="cliff">
@@ -287,10 +331,67 @@ const contents = [
         text-wrap: balance;
     }
 
+    /* Under the wall text, the front matter: what the studio is in three lines, beside the
+       contents of the page. */
+    .front {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: clamp(1.25rem, 2.4vw, 2.5rem);
+        row-gap: 3.5rem;
+        align-items: start;
+        margin-top: clamp(4rem, 9vw, 7.5rem);
+    }
+
+    .parts {
+        grid-column: 1 / span 5;
+    }
+
+    .parts dl {
+        margin-top: 1.5rem;
+    }
+
+    .parts dl > div {
+        display: grid;
+        grid-template-columns: 5.25rem minmax(0, 1fr);
+        align-items: baseline;
+        padding-block: 0.85rem;
+    }
+
+    .parts dt {
+        font-family: var(--sans);
+        font-size: 0.8125rem;
+        font-weight: 500;
+        letter-spacing: 0.012em;
+        color: var(--acc);
+    }
+
+    .parts dd a {
+        display: block;
+        font-size: 1.375rem;
+        line-height: 1.2;
+        transition: color 0.18s ease;
+    }
+
+    .parts dd a:hover {
+        color: var(--acc);
+    }
+
+    .parts dd span {
+        display: block;
+        margin-top: 0.4rem;
+        max-width: 21rem;
+        font-size: 1rem;
+        line-height: 1.45;
+        color: var(--dim);
+    }
+
     .contents {
-        margin: clamp(4rem, 9vw, 7.5rem) 0 0 auto;
+        grid-column: 7 / -1;
+    }
+
+    .contents ol {
+        margin: 1.5rem 0 0;
         padding: 0;
-        max-width: 41rem;
         list-style: none;
     }
 
@@ -341,6 +442,11 @@ const contents = [
     /* Chapters */
     .wrap > :global(.chapter) {
         margin-bottom: clamp(3.25rem, 7vw, 6rem);
+    }
+
+    /* A report's lane, over its title. */
+    .wrap > :global(.lane) {
+        margin-bottom: 1.4rem;
     }
 
     .split {
@@ -654,6 +760,8 @@ const contents = [
     }
 
     @media (max-width: 56rem) {
+        .parts,
+        .contents,
         .split > .text,
         .split > .figure,
         .split.flip > :global(.stair),

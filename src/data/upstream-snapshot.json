@@ -38,6 +38,15 @@
             "status": "merged"
         },
         {
+            "repo": "turboderp-org/exllamav3",
+            "number": 739,
+            "engine": "ExLlamaV3",
+            "kind": "Fix",
+            "title": "CPU MoE: shut down and skip idle component workers on unload/load",
+            "proof": "",
+            "status": "open"
+        },
+        {
             "repo": "vllm-project/vllm",
             "number": 73495,
             "engine": "vLLM",

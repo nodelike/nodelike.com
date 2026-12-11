@@ -1,5 +1,6 @@
 ---
 number: 2
+track: kernels
 title: "Autonomous GPU Kernels on Blackwell (102 minutes of closed-loop kernel search, 4-bit paged KV cache, and what actually survives 128K inference)"
 shortTitle: "Autonomous GPU Kernels on Blackwell"
 description: "55 GPU-verified candidates in 1.70 hours on a single 96 GB RTX PRO 6000 Blackwell: 5 unsafe kernels caught by 4-tool compute-sanitizer, 1.27x to 1.78x dense 128K KV4 paged decode speedup at 3.11x BF16 KV capacity, 0 regressions on QuantCliff-128K, and an Amdahl's Law audit of live 40-layer Qwen4-35B-A3B-FP8 decode."

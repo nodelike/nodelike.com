@@ -77,7 +77,11 @@ The mark is 03 Neural Loop: one line folded into an N, its return passing under 
 
 ## Add a research report
 
-Drop a Markdown file into `src/content/reports/`. The frontmatter schema lives in `src/content.config.ts`: number, title, summary, model, tasks run, engines, hardware, a lead figure by its name in `src/components/charts/index.ts` (or a hero photograph under `src/assets/`), headline findings, and links. The report gets its own page at `/research/<file-name>`, a row on `/research`, an OpenGraph card, and a sitemap entry. Wide tables scroll inside their own frame and code blocks get a copy button without any extra markup.
+Drop a Markdown file into `src/content/reports/`. The frontmatter schema lives in `src/content.config.ts`: number, track, title, summary, model, tasks run, engines, hardware, a lead figure by its name in `src/components/charts/index.ts` (or a hero photograph under `src/assets/`), headline findings, and links. The report gets its own page at `/research/<file-name>`, a row on `/research`, an OpenGraph card, and a sitemap entry. Wide tables scroll inside their own frame and code blocks get a copy button without any extra markup.
+
+Every report belongs to one of the lab's two tracks, named in frontmatter by its key in `src/data/tracks.ts`: `track: benchmarks` (Track 01, Local AI & Benchmarks) or `track: kernels` (Track 02, GPU Systems & Kernels). That file holds each track's number, name, and one line, and every page reads them from there: the overview and the filter on `/research` (which keeps the chosen track in the address, `/research?track=kernels`), the mark over a report's title, and the three lines under the wall text on the home page. A study listed as in preparation in `src/data/projects.ts` names its track the same way.
+
+The second-level headings of a report (`## 4. ...`) are its sections. The page lists them under "In this report", marks them on the scale that follows the reader (in the margin from 84rem up, along the top edge while scrolling back up on anything narrower), and closes with the reports on either side of it. None of that needs markup in the Markdown.
 
 A report opens on its `summary`. If the summary is dense, give the report a `deck` (a sentence or two in plain words, set under the title in its place) and up to four `highlights` (a figure and a short label each, set as a strip under the deck: four across, two by two on a phone). Both are optional, and a report without them is laid out as before.
 

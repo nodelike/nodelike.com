@@ -4,19 +4,35 @@ import Base from "../../layouts/Base.astro";
 import Plate from "../../components/Plate.astro";
 import Prose from "../../components/Prose.astro";
 import LinkRow from "../../components/LinkRow.astro";
+import TrackTag from "../../components/TrackTag.astro";
 import { figure } from "../../components/charts";
 import { site } from "../../data/site";
-import { formatDate, isoDate, reportHref } from "../../lib/format";
+import { researchTracks, trackHref } from "../../data/tracks";
+import { formatDate, isoDate, numberWord, reportHref } from "../../lib/format";
 
 export async function getStaticPaths() {
-    const reports = await getCollection("reports", ({ data }) => !data.draft);
-    return reports.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+    const reports = (await getCollection("reports", ({ data }) => !data.draft)).sort((a, b) => a.data.number - b.data.number);
+    return reports.map((entry, i) => ({
+        params: { slug: entry.id },
+        // The reports to read on to: the one after this and the one before it, the later first.
+        props: { entry, onward: [reports[i + 1], reports[i - 1]].filter((other) => other !== undefined), inTrack: reports.filter((r) => r.data.track === entry.data.track).length },
+    }));
 }
 
-const { entry } = Astro.props;
+const { entry, onward, inTrack } = Astro.props;
 const { data } = entry;
-const { Content } = await render(entry);
+const { Content, headings } = await render(entry);
 const Lead = data.figure ? figure(data.figure) : undefined;
+const track = researchTracks[data.track];
+
+// The sections of the report are its second-level headings. One that numbers itself ("4. ...")
+// keeps its number, and gives it up in the name so that it is not said twice.
+const sections = headings
+    .filter((heading) => heading.depth === 2)
+    .map((heading, i) => {
+        const numbered = heading.text.match(/^(\d+)\.\s+(.*)$/);
+        return { slug: heading.slug, no: numbered ? numbered[1] : String(i + 1), name: numbered ? numbered[2] : heading.text };
+    });
 
 // "Title (the fine print)" reads better as a title and a line beneath it.
 const rest = data.title.startsWith(data.shortTitle) ? data.title.slice(data.shortTitle.length).trim() : "";
@@ -68,6 +84,7 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         <header class="title-page wrap">
             <p class="label">
                 <a class="link" href="/research">Anumana Research</a>
+                <TrackTag track={data.track} link />
                 <span>Report No. {data.number}</span>
                 <time datetime={isoDate(data.publishedAt)}>{formatDate(data.publishedAt)}</time>
             </p>
@@ -135,6 +152,28 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
                 </ol>
             </section>
 
+            {
+                sections.length > 1 && (
+                    <nav id="sections" class="map" aria-labelledby="map-title">
+                        <p class="chapter">
+                            <span id="map-title">In this report</span>
+                            <span class="chapter-rule" aria-hidden="true" />
+                            <span>{numberWord(sections.length)} sections</span>
+                        </p>
+                        <ol>
+                            {sections.map((section) => (
+                                <li>
+                                    <a href={`#${section.slug}`}>
+                                        <span class="map-no">{section.no}</span>
+                                        <span class="map-name">{section.name}</span>
+                                    </a>
+                                </li>
+                            ))}
+                        </ol>
+                    </nav>
+                )
+            }
+
             <Prose>
                 <Content />
             </Prose>
@@ -144,8 +183,79 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
                 <pre class="bib" data-copy data-language="bibtex"><code>{bibtex.map((line) => <span>{`${line}\n`}</span>)}</code></pre>
             </section>
 
-            <p class="back"><a class="link" href="/research">All research</a></p>
         </div>
+
+        <nav class="onward wrap" aria-labelledby="onward-title">
+            <p class="chapter">
+                <span id="onward-title">Continue reading</span>
+                <span class="chapter-rule" aria-hidden="true"></span>
+                <span>Next in the lab</span>
+            </p>
+            <div class="onward-grid">
+                <ol class="others">
+                    {
+                        onward.map((other) => (
+                            <li>
+                                <a class="other" href={reportHref(other.id)}>
+                                    <p class="label">
+                                        <TrackTag track={other.data.track} />
+                                        <span>Report No. {other.data.number}</span>
+                                    </p>
+                                    <h2>{other.data.shortTitle}</h2>
+                                    <p class="other-desc">{other.data.deck ?? other.data.description}</p>
+                                </a>
+                            </li>
+                        ))
+                    }
+                </ol>
+                <ul class="ways">
+                    {
+                        inTrack > 1 && (
+                            <li>
+                                <a class="link" href={trackHref(data.track)}>
+                                    More in Track {track.no}
+                                </a>
+                                <span>{track.name}</span>
+                            </li>
+                        )
+                    }
+                    <li>
+                        <a class="link" href="/research">All research</a>
+                        <span>Both tracks, every report</span>
+                    </li>
+                    <li>
+                        <a class="link" href="/upstream">Upstream ledger</a>
+                        <span>Fixes sent back to the engines</span>
+                    </li>
+                    <li>
+                        <LinkRow links={[{ label: "Anumana on GitHub", href: "https://github.com/nodelike/anumana" }]} />
+                        <span>Harnesses, kernels, raw results</span>
+                    </li>
+                </ul>
+            </div>
+        </nav>
+
+        {
+            sections.length > 1 && (
+                <nav class="scale" aria-label="Sections of this report" data-scale style={`--n: ${sections.length}`}>
+                    <a class="scale-map" href="#sections">
+                        Sections
+                    </a>
+                    <ol>
+                        {sections.map((section) => (
+                            <li>
+                                <a href={`#${section.slug}`} aria-label={`${section.no}. ${section.name}`} data-section={section.slug}>
+                                    <span class="scale-no">{section.no}</span>
+                                    <span class="scale-name" aria-hidden="true">
+                                        {section.name}
+                                    </span>
+                                </a>
+                            </li>
+                        ))}
+                    </ol>
+                </nav>
+            )
+        }
     </article>
 </Base>
 
@@ -190,6 +300,54 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         });
         bar.append(button);
     }
+
+    // The scale: the report's sections as marks on a rule, with a brass shadow that crosses it
+    // as the page is read, the way the shadow of a gnomon crosses its hours. It stands in the
+    // margin of a wide screen, and on a narrow one it comes down from the top when the reader
+    // turns back up the page. Every position is measured as it is needed, so a table opened
+    // inside the report never leaves the shadow in the wrong place.
+    const scale = document.querySelector<HTMLElement>("[data-scale]");
+    const column = document.querySelector<HTMLElement>(".report .column");
+    const close = document.querySelector<HTMLElement>(".report .cite");
+    const map = document.querySelector<HTMLElement>(".report .map");
+    if (scale && column && close && map) {
+        const links = [...scale.querySelectorAll<HTMLAnchorElement>("a[data-section]")];
+        const heads = links.flatMap((link) => document.getElementById(link.dataset.section ?? "") ?? []);
+        let last = scrollY;
+        let queued = false;
+
+        const read = () => {
+            queued = false;
+            // The line a reader's eye rests on, a third of the way down the screen.
+            const line = innerHeight * 0.32;
+            const tops = [column, ...heads, close].map((el) => el.getBoundingClientRect().top);
+            const marks = [0, ...heads.map((_, k) => k + 0.5), heads.length];
+            let at = -1;
+            let shadow = line < tops[0] ? 0 : heads.length;
+            for (let i = 0; i < tops.length - 1; i++) {
+                if (line < tops[i] || line >= tops[i + 1]) continue;
+                shadow = marks[i] + ((marks[i + 1] - marks[i]) * (line - tops[i])) / (tops[i + 1] - tops[i]);
+                at = i - 1;
+            }
+            scale.style.setProperty("--p", shadow.toFixed(3));
+            links.forEach((link, i) => (i === at ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current")));
+            scale.toggleAttribute("data-on", tops[0] < innerHeight * 0.55 && tops[tops.length - 1] > line);
+            scale.toggleAttribute("data-past", map.getBoundingClientRect().bottom < 0);
+
+            const y = scrollY;
+            if (y < last - 4) scale.dataset.up = "";
+            else if (y > last + 4) delete scale.dataset.up;
+            last = y;
+        };
+        const ask = () => {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(read);
+        };
+        addEventListener("scroll", ask, { passive: true });
+        addEventListener("resize", ask, { passive: true });
+        read();
+    }
 </script>
 
 <style>
@@ -208,6 +366,14 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         flex-wrap: wrap;
         justify-content: center;
         gap: 0.3rem 1.5rem;
+    }
+
+    /* The lane is a way back to its shelf on /research, so its name is ruled as a link is. */
+    .title-page :global(.track-tag span) {
+        text-decoration: underline;
+        text-decoration-color: var(--acc);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.26em;
     }
 
     .title-page .display {
@@ -364,6 +530,43 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         color: var(--dim);
     }
 
+    /* The map: the sections of the report on one screen, each a way straight to it. */
+    .map {
+        margin-top: clamp(3.5rem, 7vw, 5.5rem);
+    }
+
+    .map ol {
+        margin: 1.1rem 0 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .map a {
+        display: grid;
+        grid-template-columns: 2.1rem minmax(0, 1fr);
+        align-items: baseline;
+        padding-block: 0.62rem;
+        transition: color 0.18s ease;
+    }
+
+    .map a:hover {
+        color: var(--acc);
+    }
+
+    .map-no {
+        font-size: 1rem;
+        letter-spacing: 0.04em;
+        font-variant-numeric: lining-nums;
+        color: var(--dim);
+    }
+
+    .map-name {
+        font-size: 1.25rem;
+        line-height: 1.3;
+        letter-spacing: -0.006em;
+        text-wrap: balance;
+    }
+
     .report :global(.prose) {
         margin-top: clamp(3.5rem, 7vw, 5.5rem);
     }
@@ -435,22 +638,293 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         overflow-wrap: anywhere;
     }
 
-    .back {
-        margin-top: clamp(3.5rem, 7vw, 5rem);
+    /* Onward: the report beside this one, and the ways back into the lab. It is set to the
+       width of the page, so the end of the reading column is plain to see. */
+    .onward {
+        margin-top: clamp(5rem, 10vw, 8rem);
+    }
+
+    .onward-grid {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: clamp(1.25rem, 2.4vw, 2.5rem);
+        row-gap: 3rem;
+        margin-top: clamp(2.25rem, 4.5vw, 3.5rem);
+    }
+
+    .others,
+    .ways {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .others {
+        grid-column: 1 / span 7;
+        display: grid;
+        gap: 3rem;
+    }
+
+    .other {
+        display: block;
+    }
+
+    .other .label {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.3rem 1.4rem;
+    }
+
+    .other h2 {
+        margin-top: 1rem;
+        font-size: clamp(1.875rem, 3.4vw, 2.75rem);
+        line-height: 1.08;
+        transition: color 0.18s ease;
+    }
+
+    .other:hover h2 {
+        color: var(--acc);
+    }
+
+    .other-desc {
+        margin-top: 1.15rem;
+        max-width: var(--measure);
+        font-size: 1.0625rem;
+        line-height: 1.5;
+        color: var(--dim);
+    }
+
+    .ways {
+        grid-column: 9 / -1;
+        display: grid;
+        align-content: start;
+        gap: 1.15rem;
         font-family: var(--sans);
         font-size: 0.9375rem;
         font-weight: 450;
     }
 
+    .ways li {
+        display: grid;
+        gap: 0.3rem;
+    }
+
+    .ways li > span {
+        font-size: 0.8125rem;
+        font-weight: 400;
+        color: var(--dim);
+    }
+
+    /* The scale. On a wide screen it stands in the margin, outside the widest table: a rule,
+       a numeral at each section, and the shadow. Below 84rem the margin is too thin to hold it
+       clear of a table, and it takes its other form. */
+    .scale {
+        --pitch: 1.75rem;
+        position: fixed;
+        z-index: 8;
+        top: 50%;
+        left: max(0.6rem, max(var(--gutter), (100vw - var(--page)) / 2) - 3.75rem);
+        transform: translateY(-50%);
+        font-family: var(--sans);
+        font-size: 0.75rem;
+        line-height: 1;
+        font-variant-numeric: lining-nums tabular-nums;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.2s ease, visibility 0s 0.2s;
+    }
+
+    .scale[data-on] {
+        opacity: 1;
+        visibility: visible;
+        transition-delay: 0s;
+    }
+
+    .scale-map {
+        display: none;
+    }
+
+    .scale ol {
+        position: relative;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        border-left: 1px solid var(--line-strong);
+    }
+
+    /* The shadow: one brass stroke across the rule, moved by the script as the page is read. */
+    .scale ol::after {
+        position: absolute;
+        top: 0;
+        left: -0.35rem;
+        width: 1rem;
+        height: var(--pitch);
+        content: "";
+        background: linear-gradient(var(--acc), var(--acc)) center / 100% 1.5px no-repeat;
+        transform: translateY(calc((var(--p, 0) - 0.5) * 100%));
+        pointer-events: none;
+    }
+
+    .scale li a {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        height: var(--pitch);
+        padding: 0 0.6rem 0 0.95rem;
+        color: var(--dim);
+        white-space: nowrap;
+        transition: color 0.15s ease;
+    }
+
+    /* The mark of each section on the rule. */
+    .scale li a::before {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        width: 0.4rem;
+        height: 1px;
+        content: "";
+        background: var(--line-strong);
+    }
+
+    .scale li a[aria-current],
+    .scale li a:hover {
+        color: var(--fg);
+    }
+
+    .scale-no {
+        min-width: 0.6rem;
+        font-weight: 500;
+    }
+
+    /* The names stay folded away until the scale is pointed at or reached by keyboard. Then
+       they open over the margin on a slab of the page. */
+    .scale-name {
+        display: none;
+        max-width: 30rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 0.8125rem;
+        letter-spacing: 0.006em;
+    }
+
+    @media (min-width: 84rem) {
+        .scale:hover,
+        .scale:focus-within {
+            padding: 0.6rem 0.5rem 0.6rem 0.9rem;
+            margin-left: -0.9rem;
+            background: var(--code-block);
+            border-radius: 2px;
+            box-shadow: 0 0 0 1px var(--line);
+        }
+
+        .scale:hover .scale-name,
+        .scale:focus-within .scale-name {
+            display: block;
+        }
+    }
+
+    /* On a narrow screen there is no margin to stand in. The scale lies along the top edge, and
+       shows only while the reader is scrolling back up the report. */
+    @media (max-width: 83.99rem) {
+        .scale,
+        .scale[data-on] {
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            align-items: stretch;
+            justify-content: center;
+            gap: 0.5rem;
+            padding-inline: var(--gutter);
+            background: var(--bg);
+            border-bottom: 1px solid var(--line);
+            opacity: 1;
+            visibility: hidden;
+            transform: translateY(-101%);
+            transition: transform 0.22s ease, visibility 0s 0.22s;
+        }
+
+        /* While the map itself is on the screen the scale has nothing to add. */
+        .scale[data-on][data-up][data-past] {
+            visibility: visible;
+            transform: none;
+            transition-delay: 0s;
+        }
+
+        .scale-map {
+            display: flex;
+            align-items: center;
+            padding-right: 0.75rem;
+            font-weight: 500;
+            letter-spacing: 0.012em;
+            color: var(--fg);
+        }
+
+        .scale ol {
+            flex: 1;
+            display: grid;
+            grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+            max-width: 30rem;
+            border-left: 0;
+        }
+
+        .scale ol::after {
+            top: auto;
+            bottom: -1px;
+            left: 0;
+            width: calc(100% / var(--n));
+            height: 1.5px;
+            background: var(--acc);
+            transform: translateX(calc((var(--p, 0) - 0.5) * 100%));
+        }
+
+        .scale li a {
+            justify-content: center;
+            height: 2.75rem;
+            padding: 0;
+            font-size: 0.8125rem;
+        }
+
+        .scale li a::before {
+            display: none;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .scale {
+            transition: none;
+        }
+    }
+
     /* On a phone the title page is drawn close, so that the title, the deck and the strip of
        figures are all met on the first screen. */
+    @media (max-width: 56rem) {
+        .others,
+        .ways {
+            grid-column: 1 / -1;
+        }
+    }
+
     @media (max-width: 44rem) {
         .title-page {
-            padding-top: 2.25rem;
+            padding-top: 1.6rem;
+        }
+
+        .title-page .display {
+            margin-top: 1.4rem;
         }
 
         .title-page .label {
             column-gap: 1rem;
+        }
+
+        /* The lane and the number take the first line, the lab and the date the second. */
+        .title-page .label > :global(.track-tag),
+        .title-page .label > span {
+            order: -1;
         }
 
         .highlights {
@@ -478,6 +952,10 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
     }
 
     @media (max-width: 36rem) {
+        .map-name {
+            font-size: 1.125rem;
+        }
+
         .bib {
             padding-inline: 1.1rem;
         }

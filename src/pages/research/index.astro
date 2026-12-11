@@ -3,13 +3,23 @@ import { getCollection } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import PageHead from "../../components/PageHead.astro";
 import Plate from "../../components/Plate.astro";
+import TrackTag from "../../components/TrackTag.astro";
 import { thumb } from "../../components/charts";
 import { inProgress } from "../../data/projects";
-import { formatDate, isoDate, reportHref } from "../../lib/format";
+import { researchTracks, trackIds } from "../../data/tracks";
+import { formatDate, isoDate, pluralize, reportHref } from "../../lib/format";
 
 const reports = (await getCollection("reports", ({ data }) => !data.draft))
     .sort((a, b) => b.data.number - a.data.number)
     .map((entry) => ({ entry, Thumb: entry.data.figure ? thumb(entry.data.figure) : undefined }));
+
+// Each lane with what it holds, for the overview and for the counts the filter rewrites.
+const lanes = trackIds.map((id) => {
+    const published = reports.filter(({ entry }) => entry.data.track === id).length;
+    const coming = inProgress.filter((item) => item.track === id).length;
+    const holds = [`${published} ${pluralize(published, "report", "reports")}`, coming > 0 ? `${coming} in preparation` : ""].filter(Boolean).join(", ");
+    return { id, ...researchTracks[id], holds };
+});
 ---
 
 <Base
@@ -37,18 +47,52 @@ const reports = (await getCollection("reports", ({ data }) => !data.draft))
         </div>
     </section>
 
-    <section class="band list" data-tone="basalt">
+    <section class="band list" data-tone="basalt" data-lanes>
         <div class="wrap">
-            <p class="chapter"><span>Published</span><span class="chapter-rule" aria-hidden="true"></span><span>{reports.length} of {reports.length + inProgress.length}</span></p>
+            <p class="chapter"><span>Two tracks</span><span class="chapter-rule" aria-hidden="true"></span><span>One lab</span></p>
+            <ol class="lanes">
+                {
+                    lanes.map((lane) => (
+                        <li data-of={lane.id}>
+                            <p class="lane-no">Track {lane.no}</p>
+                            <h2>{lane.name}</h2>
+                            <p class="lane-line">{lane.line}</p>
+                            <p class="label">
+                                <span>{lane.readers}</span>
+                                <span>{lane.holds}</span>
+                            </p>
+                        </li>
+                    ))
+                }
+            </ol>
+
+            <p class="chapter next">
+                <span>Published</span><span class="chapter-rule" aria-hidden="true"></span><span data-count="published" aria-live="polite"
+                    >{reports.length} of {reports.length + inProgress.length}</span
+                >
+            </p>
+            <p class="filter" role="group" aria-label="Show reports by track">
+                <button type="button" class="track-tag framed" data-lane="all" aria-pressed="true">All reports</button>
+                {
+                    lanes.map((lane) => (
+                        <button type="button" class="track-tag framed" data-lane={lane.id} aria-pressed="false">
+                            <b>Track {lane.no}</b>
+                            <i aria-hidden="true">&middot;</i>
+                            <span>{lane.name}</span>
+                        </button>
+                    ))
+                }
+            </p>
             <ol class="reports">
                 {
                     reports.map(({ entry, Thumb }) => (
-                        <li>
+                        <li data-lane={entry.data.track}>
                             <a class="report" href={reportHref(entry.id)}>
                                 <p class="no">
                                     No. <span>{entry.data.number}</span>
                                 </p>
                                 <div class="what">
+                                    <TrackTag track={entry.data.track} />
                                     <h2>{entry.data.shortTitle}</h2>
                                     <p class="desc">{entry.data.description}</p>
                                     <p class="label meta">
@@ -70,20 +114,66 @@ const reports = (await getCollection("reports", ({ data }) => !data.draft))
                 }
             </ol>
 
-            <p class="chapter next"><span>In preparation</span><span class="chapter-rule" aria-hidden="true"></span><span>{inProgress.length} studies</span></p>
-            <ul class="coming">
-                {
-                    inProgress.map((item) => (
-                        <li>
-                            <h2>{item.model}</h2>
-                            <p>{item.study}</p>
-                        </li>
-                    ))
-                }
-            </ul>
+            <div data-coming>
+                <p class="chapter next">
+                    <span>In preparation</span><span class="chapter-rule" aria-hidden="true"></span><span data-count="coming"
+                        >{inProgress.length} {pluralize(inProgress.length, "study", "studies")}</span
+                    >
+                </p>
+                <ul class="coming">
+                    {
+                        inProgress.map((item) => (
+                            <li data-lane={item.track}>
+                                <h2>{item.model}</h2>
+                                <p>{item.study}</p>
+                            </li>
+                        ))
+                    }
+                </ul>
+            </div>
         </div>
     </section>
 </Base>
+
+<script>
+    // The filter: one lane or all of them. Every row is on the page from the start, and the
+    // script only chooses which ones show, so without it the page lists everything. The lane is
+    // kept in the address (/research?track=kernels), which is how a report links back to its own.
+    const band = document.querySelector<HTMLElement>("[data-lanes]");
+    if (band) {
+        const buttons = [...band.querySelectorAll<HTMLButtonElement>("button[data-lane]")];
+        const rows = [...band.querySelectorAll<HTMLElement>("li[data-lane]")];
+        const overview = [...band.querySelectorAll<HTMLElement>("li[data-of]")];
+        const published = band.querySelector<HTMLElement>('[data-count="published"]');
+        const coming = band.querySelector<HTMLElement>('[data-count="coming"]');
+        const comingBlock = band.querySelector<HTMLElement>("[data-coming]");
+        const lanes = new Set(buttons.map((button) => button.dataset.lane));
+
+        const show = (lane: string) => {
+            for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.lane === lane));
+            for (const row of rows) row.hidden = lane !== "all" && row.dataset.lane !== lane;
+            for (const item of overview) item.toggleAttribute("data-off", lane !== "all" && item.dataset.of !== lane);
+            const shown = (list: string) => rows.filter((row) => !row.hidden && row.closest(list)).length;
+            const reports = shown(".reports");
+            const studies = shown(".coming");
+            if (published) published.textContent = `${reports} of ${reports + studies}`;
+            if (coming) coming.textContent = `${studies} ${studies === 1 ? "study" : "studies"}`;
+            if (comingBlock) comingBlock.hidden = studies === 0;
+        };
+
+        for (const button of buttons) {
+            button.addEventListener("click", () => {
+                const lane = button.dataset.lane ?? "all";
+                show(lane);
+                history.replaceState(null, "", lane === "all" ? location.pathname : `?track=${lane}`);
+            });
+        }
+
+        const asked = new URLSearchParams(location.search).get("track");
+        if (asked && asked !== "all" && lanes.has(asked)) show(asked);
+        band.dataset.ready = "";
+    }
+</script>
 
 <style>
     .opening {
@@ -112,10 +202,94 @@ const reports = (await getCollection("reports", ({ data }) => !data.draft))
     }
 
     .reports,
-    .coming {
+    .coming,
+    .lanes {
         margin: 0;
         padding: 0;
         list-style: none;
+    }
+
+    /* The two lanes, side by side under one rule: a number, a name, and one line each. */
+    .lanes {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: clamp(1.25rem, 2.4vw, 2.5rem);
+        row-gap: 2.75rem;
+        margin-top: clamp(2.25rem, 4.5vw, 3.5rem);
+    }
+
+    .lanes li {
+        grid-column: span 6;
+        transition: opacity 0.18s ease;
+    }
+
+    /* While the list shows one lane, the other steps back. */
+    .lanes li[data-off] {
+        opacity: 0.42;
+    }
+
+    .lane-no {
+        font-family: var(--sans);
+        font-size: 0.8125rem;
+        font-weight: 500;
+        letter-spacing: 0.012em;
+        color: var(--acc);
+    }
+
+    .lanes h2 {
+        margin-top: 0.7rem;
+        font-size: clamp(1.625rem, 2.6vw, 2.125rem);
+        line-height: 1.1;
+    }
+
+    .lane-line {
+        margin-top: 1rem;
+        max-width: 29rem;
+        font-size: 1.0625rem;
+        line-height: 1.5;
+        color: color-mix(in srgb, var(--fg) 82%, transparent);
+    }
+
+    .lanes .label {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem 1.4rem;
+        margin-top: 1.1rem;
+    }
+
+    /* The filter waits for its script: a button that cannot act is not shown. */
+    .filter {
+        display: none;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-top: 1.75rem;
+    }
+
+    [data-ready] .filter {
+        display: flex;
+    }
+
+    .filter button {
+        margin: 0;
+        color: var(--dim);
+        background: none;
+        cursor: pointer;
+        transition: color 0.18s ease, border-color 0.18s ease;
+    }
+
+    .filter button:hover {
+        color: var(--fg);
+        border-color: var(--line-strong);
+    }
+
+    .filter button[aria-pressed="true"] {
+        color: var(--fg);
+        border-color: var(--acc);
+    }
+
+    [data-lane][hidden],
+    [data-coming][hidden] {
+        display: none;
     }
 
     .report {
@@ -148,6 +322,7 @@ const reports = (await getCollection("reports", ({ data }) => !data.draft))
     }
 
     .what h2 {
+        margin-top: 1.1rem;
         font-size: clamp(1.875rem, 3.4vw, 2.75rem);
         line-height: 1.08;
         transition: color 0.18s ease;
@@ -202,6 +377,7 @@ const reports = (await getCollection("reports", ({ data }) => !data.draft))
     @media (max-width: 56rem) {
         .top > :global(.page-head),
         .top > :global(.instrument),
+        .lanes li,
         .no,
         .what,
         .report > :global(.thumb),
@@ -212,6 +388,11 @@ const reports = (await getCollection("reports", ({ data }) => !data.draft))
 
         .top > :global(.page-head) {
             padding-bottom: 0;
+        }
+
+        /* The number and the lane read as one head over the title. */
+        .no {
+            margin-bottom: -1.35rem;
         }
 
         .no span {

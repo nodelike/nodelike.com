@@ -1,6 +1,7 @@
 import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
+import { trackIds } from "./data/tracks";
 
 const finding = z.object({
     metric: z.string(),
@@ -18,6 +19,8 @@ const reports = defineCollection({
     schema: ({ image }) =>
         z.object({
             number: z.number().int().positive(),
+            /** The lane the report belongs to, by its key in src/data/tracks.ts. */
+            track: z.enum(trackIds),
             title: z.string(),
             shortTitle: z.string(),
             description: z.string(),

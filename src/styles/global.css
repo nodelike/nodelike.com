@@ -311,6 +311,50 @@ pre {
     font-weight: 450;
 }
 
+/* A lane's mark (TrackTag.astro): its number in brass, a point, its name. Framed, it stands in
+   a hairline the way the small buttons of the page do. */
+.track-tag {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.5em;
+    font-family: var(--sans);
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    font-weight: 450;
+    letter-spacing: 0.012em;
+    color: var(--fg);
+}
+
+.track-tag b {
+    font-weight: 500;
+    color: var(--acc);
+    white-space: nowrap;
+}
+
+.track-tag i {
+    font-style: normal;
+    color: var(--dim);
+}
+
+.track-tag.framed {
+    padding: 0.4rem 0.72rem 0.42rem;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+}
+
+a.track-tag {
+    transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+a.track-tag:hover {
+    color: var(--acc);
+}
+
+a.track-tag.framed:hover {
+    color: var(--fg);
+    border-color: var(--line-strong);
+}
+
 .facts {
     display: flex;
     flex-wrap: wrap;

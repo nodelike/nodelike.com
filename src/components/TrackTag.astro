@@ -1,0 +1,21 @@
+---
+// A lane's mark: its number in brass, then its name. Given `link`, it leads to /research opened
+// on that lane. Inside a row that is already a link, it stays a plain mark.
+import { researchTracks, trackHref, type TrackId } from "../data/tracks";
+
+interface Props {
+    track: TrackId;
+    link?: boolean;
+    /** Set in a ruled frame, for the places where the mark stands alone. */
+    framed?: boolean;
+    class?: string;
+}
+
+const { track, link = false, framed = false, class: className } = Astro.props;
+const { no, name } = researchTracks[track];
+const Tag = link ? "a" : "span";
+---
+
+<Tag class:list={["track-tag", { framed }, className]} href={link ? trackHref(track) : undefined}>
+    <b>Track {no}</b><i aria-hidden="true">&middot;</i><span>{name}</span>
+</Tag>
