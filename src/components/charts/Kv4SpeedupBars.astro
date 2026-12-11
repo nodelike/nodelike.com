@@ -1,5 +1,5 @@
 ---
-// Fig. 3 of Report No. 2, drawn on the page: one decode step of one attention layer, the NVFP4
+// Fig. 2 of Report No. 2, drawn on the page: one decode step of one attention layer, the NVFP4
 // KV4 kernel against FlashInfer FP8 E4M3 paged decode, at nine shapes. Every bar starts at the
 // 1.0x line, where the two are level, and runs right by how much faster KV4 is. The two switches
 // change which head dimension and which timing regime the bars are read from, on one scale, so
@@ -248,7 +248,7 @@ const most = shapes.find((shape) => shape.key === opening);
     </div>
 
     <figcaption class="caption">
-        <b>Fig. 3</b>The NVFP4 KV4 kernel against FlashInfer 0.7.6.post1 FP8 E4M3 paged decode on sm_120, one attention layer at nine shapes, two head
+        <b>Fig. 2</b>The NVFP4 KV4 kernel against FlashInfer 0.7.6.post1 FP8 E4M3 paged decode on sm_120, one attention layer at nine shapes, two head
         dimensions and three timing regimes. Under cold-L2 CUDA Graphs at {longest.toLocaleString("en-US")} tokens KV4 is {range("d256")} faster at Qwen4's
         native D=256 and {range("d128")} at D=128, and its output cosine against FP8 stays between {Math.min(...cosines).toFixed(4)} and {
             Math.max(...cosines).toFixed(4)

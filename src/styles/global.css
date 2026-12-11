@@ -525,6 +525,128 @@ pre {
     font-weight: 600;
 }
 
+/* A disclosure: the full table behind a figure, kept one line tall until it is asked for. It is
+   a ruled line with a brass chevron and never a box, and nothing here clips, because the wide
+   tables inside still step outside the reading column. */
+.prose details {
+    margin-block: 1.9em 2.4em;
+}
+
+.prose summary {
+    position: relative;
+    display: block;
+    padding: 0.82rem 0 0.86rem 1.55rem;
+    font-family: var(--sans);
+    font-size: 0.875rem;
+    line-height: 1.45;
+    font-weight: 450;
+    letter-spacing: 0.006em;
+    text-wrap: balance;
+    color: color-mix(in srgb, var(--fg) 80%, transparent);
+    border-block: 1px solid var(--line);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.prose summary::-webkit-details-marker {
+    display: none;
+}
+
+.prose summary::marker {
+    content: "";
+}
+
+/* The chevron: two brass strokes that point at the line, and turn down once it is open. */
+.prose summary::before {
+    position: absolute;
+    left: 0.1rem;
+    top: 0.82rem;
+    top: calc(0.82rem + 0.5lh - 0.25rem);
+    width: 0.5rem;
+    height: 0.5rem;
+    content: "";
+    border-right: 1.5px solid var(--acc);
+    border-bottom: 1.5px solid var(--acc);
+    transform: translateX(-0.12rem) rotate(-45deg);
+    transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.prose details[open] > summary::before {
+    transform: translateY(-0.12rem) rotate(45deg);
+}
+
+.prose summary:hover,
+.prose summary:focus-visible {
+    color: var(--fg);
+    border-color: var(--line-strong);
+}
+
+.prose summary:hover::before {
+    transform: translateX(0.06rem) rotate(-45deg);
+}
+
+.prose details[open] > summary:hover::before {
+    transform: translateY(0.04rem) rotate(45deg);
+}
+
+/* Under the keyboard the two rules of the line turn to brass and thicken, in place of a ring. */
+.prose summary:focus-visible {
+    outline: none;
+    border-color: var(--acc);
+    border-radius: 0;
+    box-shadow: 0 -1px 0 var(--acc), 0 1px 0 var(--acc);
+}
+
+.prose details[open] > summary {
+    color: var(--fg);
+}
+
+.prose details > * + * {
+    margin-top: 1.3em;
+}
+
+/* Each table inside carries its own title, set as the figures' titles are. */
+.prose details h4 {
+    margin-top: 2.1rem;
+    font-family: var(--sans);
+    font-size: 0.875rem;
+    line-height: 1.4;
+    font-weight: 520;
+    letter-spacing: 0.012em;
+}
+
+.prose details h4 code {
+    padding: 0;
+    font-size: 0.92em;
+    background: none;
+}
+
+.prose details .tbl {
+    margin-block: 1.5rem 0;
+}
+
+/* The key that names a row of raw data stays on one line. */
+.prose details td:first-child {
+    white-space: nowrap;
+}
+
+.prose details h4 + .tbl {
+    margin-top: 0.9rem;
+}
+
+.prose details .tbl + h4 {
+    margin-top: 2.6rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .prose summary,
+    .prose summary::before {
+        transition: none;
+    }
+}
+
 /* Copy buttons, added by script to every block that can be pasted somewhere. */
 .copy {
     padding: 0.32rem 0.6rem;

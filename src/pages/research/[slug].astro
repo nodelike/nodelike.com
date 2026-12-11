@@ -368,11 +368,19 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         margin-top: clamp(3.5rem, 7vw, 5.5rem);
     }
 
-    /* Result tables with many columns step outside the reading column. */
-    .report :global(.prose .tbl:has(th:nth-child(6))) {
+    /* Result tables with many columns step outside the reading column, and inside a disclosure
+       the title of such a table steps out with it, to stand over its first column. */
+    .report :global(.prose .tbl:has(th:nth-child(6))),
+    .report :global(.prose details h4:has(+ .tbl th:nth-child(6))) {
         width: min(100vw - 2 * var(--gutter), 78rem);
         margin-left: 50%;
         transform: translateX(-50%);
+    }
+
+    /* A table that keeps to the reading column has the room to hold a figure on one line: a
+       triplet of timings, a range of percentages. */
+    .report :global(.prose .tbl:not(:has(th:nth-child(6))) td[align="right"]) {
+        white-space: nowrap;
     }
 
     .report :global(.code) {

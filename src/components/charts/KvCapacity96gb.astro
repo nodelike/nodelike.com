@@ -1,5 +1,5 @@
 ---
-// Fig. 4 of Report No. 2, drawn on the page: what one 96 GB card holds. Above, the KV-cache pool
+// Fig. 3 of Report No. 2, drawn on the page: what one 96 GB card holds. Above, the KV-cache pool
 // vLLM allocated beside the weights, and how many 128K-token sequences fit in it at once under
 // each cache format, measured live: one stripe to a sequence, so the three bars can be counted.
 // Below, the raw footprint the difference comes from, by the dtype of the group-16 scales.
@@ -197,7 +197,7 @@ const widest = Math.max(...footprint.map((row) => row.gib));
     </div>
 
     <figcaption class="caption">
-        <b>Fig. 4</b>What one 96 GB RTX PRO 6000 Blackwell holds. Above, measured in the live vLLM KV-cache manager: NVFP4 KV4 keeps {whole(kv4.kvTokens)} tokens
+        <b>Fig. 3</b>What one 96 GB RTX PRO 6000 Blackwell holds. Above, measured in the live vLLM KV-cache manager: NVFP4 KV4 keeps {whole(kv4.kvTokens)} tokens
         in the {kvPool.kvPoolGib.toFixed(2)} GiB pool, {kv4.vsBf16?.toFixed(3)}x BF16 and {kv4.vsFp8?.toFixed(3)}x FP8, which is {
             (kv4.seqs128k - fp8.seqs128k).toFixed(2)
         } more concurrent 128K sequences than FP8 on the same card. Below, the raw KV footprint of the ten full-attention layers. The kernel packs FP32 scales

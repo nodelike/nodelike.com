@@ -1,5 +1,5 @@
 ---
-// Fig. 5 of Report No. 2, drawn on the page: the 24 paired QuantCliff-128K tasks, one column to
+// Fig. 4 of Report No. 2, drawn on the page: the 24 paired QuantCliff-128K tasks, one column to
 // a task, grouped by context bucket. Two strips say whether the task passed on stock FP8 KV and
 // on the GDN champion with NVFP4 KV4, so a regression would show as a filled block over a hollow
 // one, and there is none. Under them, how close the first-token distributions of the two arms
@@ -214,7 +214,7 @@ const differing = parityTasks.filter((task) => !task.firstTokenMatch).length;
     </div>
 
     <figcaption class="caption">
-        <b>Fig. 5</b>QuantCliff-128K on live Qwen4-35B-A3B-FP8, {parity.totalTasks} stratified tasks graded in a deterministic sandbox. Stock FP8 KV passes {
+        <b>Fig. 4</b>QuantCliff-128K on live Qwen4-35B-A3B-FP8, {parity.totalTasks} stratified tasks graded in a deterministic sandbox. Stock FP8 KV passes {
             parity.baselinePassed
         } of {parity.totalTasks} and the GDN champion with NVFP4 KV4 passes the same {parity.bothPass}: {parity.regressions} regressions, {parity.improvements} improvements,
         and {deepest.both} of {deepest.total} at 131,072 tokens. The first token matched on {parity.nextToken.top1Matches} of {parity.totalTasks} tasks (mean probability
