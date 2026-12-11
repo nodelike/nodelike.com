@@ -1,0 +1,25 @@
+# Nodelike
+
+> Independent AI systems studio and open inference lab based in Bengaluru, India. Building Sikemux and Anumana Research.
+
+All pages, reports, datasets, and benchmarks on nodelike.com are open for search indexing, live AI browsing, citation, and research synthesis.
+
+## Research Tracks
+
+- [Research Hub](https://nodelike.com/research): Index of both Anumana Research tracks and all published reports.
+- Track 1 (Open-Source Inference & Evaluation): Sandbox-verified long-context benchmarks and upstream bug fixes across vLLM, llama.cpp, ExLlamaV3, FlashInfer, SGLang, mlx-lm, and oMLX.
+- Track 2 (Autonomous GPU Kernel Engineering): Closed-loop CUDA and Triton kernel discovery gated by 4-tool compute-sanitizer and end-to-end serving verification on NVIDIA Blackwell sm_120.
+
+## Published Reports
+
+- [Report No. 2: Autonomous GPU Kernels on Blackwell](https://nodelike.com/research/02-anumana-kernellab-sm120): An autonomous loop evolved 55 GPU kernels in 102 minutes on one 96 GB Blackwell RTX PRO 6000 (sm_120). Four-tool compute-sanitizer caught 5 of 44 numerically passing kernels with silent memory bugs. The surviving NVFP4 paged-decode kernel reaches 1.27x to 1.78x dense 131K decode speedup over FlashInfer FP8 E4M3, expands live 96 GB vLLM KV capacity to 6.91M tokens (3.11x BF16, 1.66x FP8), scores 21/24 vs 21/24 (0 regressions, 4/4 at 131K) on QuantCliff-128K, and documents honest Amdahl's Law end-to-end latency reality on 40-layer Qwen4-35B-A3B-FP8.
+- [Report No. 1: The Long-Context Quantization Cliff on Qwen4](https://nodelike.com/research/01-qwen4-quantcliff-curve): QuantCliff-128K evaluation across 2,632 sandbox-verified tasks from 16K to 128K context with zero LLM judges, mapping exact weight and KV-cache quantization cliffs across Qwen4-35B-A3B and Qwen4-27B.
+
+## Studio & Open Source
+
+- [Home](https://nodelike.com/): Studio overview and current work.
+- [Upstream PR Ledger](https://nodelike.com/upstream): Live ledger of merged and open upstream pull requests to vLLM, llama.cpp, ExLlamaV3, FlashInfer, SGLang, mlx-lm, and oMLX.
+- [Sikemux](https://sikemux.com): Native Rust multi-agent workspace for macOS, Windows, and Linux.
+- [GitHub (nodelike)](https://github.com/nodelike): Open-source repositories, including [benchnode](https://github.com/nodelike/benchnode).
+- [Hugging Face (nodelike)](https://huggingface.co/nodelike): Open evaluation datasets and benchmarks.
+- Contact: contact@nodelike.com

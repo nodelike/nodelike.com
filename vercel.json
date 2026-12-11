@@ -18,6 +18,15 @@
             ]
         },
         {
+            "source": "/(robots\\.txt|llms\\.txt|sitemap\\.xml)",
+            "headers": [
+                {
+                    "key": "Cache-Control",
+                    "value": "public, max-age=300, must-revalidate"
+                }
+            ]
+        },
+        {
             "source": "/(.*)",
             "headers": [
                 {
