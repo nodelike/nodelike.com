@@ -15,7 +15,9 @@ import { campaign, kv4Milestones, rooflineGbs, tracks } from "../data/kernellab"
 import { formatDate, formatList, reportHref } from "../lib/format";
 
 const [sikemux, anumana, quantcliff] = pillars;
-// Chapter IV is set by hand for the two reports it shows: the latest leads, on its own band.
+// Chapter IV features one flagship report per research track, so it never holds more than two
+// bands. When a newer report ships on a track, it takes that track's band here (swap the number
+// below); /research keeps the full archive. The latest flagship leads, on its own band.
 const reports = await getCollection("reports", ({ data }) => !data.draft);
 const kernelLab = reports.find((entry) => entry.data.number === 2);
 const report = reports.find((entry) => entry.data.number === 1);
@@ -201,7 +203,7 @@ const contents = [
 
     <section id="report" class="band report" data-tone="night">
         <div class="wrap">
-            <Chapter no="IV" kind={`Anumana Report No. ${kernelLab.data.number}`} />
+            <Chapter no="IV" kind="Research, one featured report per track" />
             <TrackTag track={kernelLab.data.track} link class="lane" />
             <h2 class="heading">Fifty-five kernels.<br />Five were unsafe.</h2>
 
