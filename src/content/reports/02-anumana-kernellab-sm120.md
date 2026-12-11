@@ -205,7 +205,7 @@ Even after `vLLM` block metadata and allocator rounding, live NVFP4 KV4 unlocks 
 
 ## 5. Real 128K End-to-End Parity (`QuantCliff-128K`) and the QSA Sparse Caveat
 
-In Report No. 1, naive `Q4_0` KV quantization in `llama.cpp` lost `-6.5 pp` on 128K tasks while decoding `4.3x` slower. To test whether our NVFP4 E2M1 group-16 kernel holds real coding and 128K retrieval quality without regressions, we wired our `sm_120a` KV4 extension (**`5,920` pack-scatter calls** into 4-bit E2M1 nibbles + FP32 scales and **`8,560` hardware `fp4x2` + FP16 MMA attend calls**) alongside our GDN champion (`930` live calls, audited in Section 6) into live `vLLM` serving `Qwen/Qwen4-35B-A3B-FP8`, and ran a **24-task stratified paired evaluation** from `QuantCliff-128K` (`temperature=0.0`, deterministic sandbox grading, zero LLM judges).
+In [Report No. 1](/research/01-qwen4-quantcliff-curve#3-isolated-128k-kv-cache-sweep-8-bit-is-free-4-bit-is-a-trap), naive `Q4_0` KV quantization in `llama.cpp` lost `-6.5 pp` on 128K tasks while decoding `4.3x` slower. To test whether our NVFP4 E2M1 group-16 kernel holds real coding and 128K retrieval quality without regressions, we wired our `sm_120a` KV4 extension (**`5,920` pack-scatter calls** into 4-bit E2M1 nibbles + FP32 scales and **`8,560` hardware `fp4x2` + FP16 MMA attend calls**) alongside our GDN champion (`930` live calls, audited in Section 6) into live `vLLM` serving `Qwen/Qwen4-35B-A3B-FP8`, and ran a **24-task stratified paired evaluation** from `QuantCliff-128K` (`temperature=0.0`, deterministic sandbox grading, zero LLM judges).
 
 <figure data-figure="quantcliff-kv4-parity"></figure>
 
@@ -324,7 +324,7 @@ This independently confirms why upstream `vllm#54181` (closed in October 2026 af
 
 ## 7. Reproducibility, Compute Budget, and Open Artifacts
 
-Every kernel, archive trace, `compute-sanitizer` log, `ncu` summary, and `QuantCliff-128K` paired result is published openly in `github.com/nodelike/anumana`:
+Every kernel, archive trace, `compute-sanitizer` log, `ncu` summary, and `QuantCliff-128K` paired result is published openly in [`github.com/nodelike/anumana`](https://github.com/nodelike/anumana):
 
 - **Verifier and search harness:** `bench/kernellab/` (`gates.py`, `tasks.py`, `heldout_shapes.py`, `archive.py`, `e2e_verify.py`).
 - **Campaign 01 archive and champions:** `results/kernellab/campaign_01_summary.json`, `results/kernellab/kv4_paged_decode_sm120/` (`archive.jsonl`, `best_kernel.py`), and `results/kernellab/gdn_recurrent_sm120/` (`archive.jsonl`, `best_kernel.py`).
