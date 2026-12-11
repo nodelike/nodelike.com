@@ -1,0 +1,579 @@
+---
+// Fig. 3 of Report No. 2, drawn on the page: one decode step of one attention layer, the NVFP4
+// KV4 kernel against FlashInfer FP8 E4M3 paged decode, at nine shapes. Every bar starts at the
+// 1.0x line, where the two are level, and runs right by how much faster KV4 is. The two switches
+// change which head dimension and which timing regime the bars are read from, on one scale, so
+// a bar that moves has really moved. Brass marks the shape where KV4 is the slower of the two.
+import "./chart.css";
+import { kv4Speedup, kv4TenLayers, type Kv4Shape } from "../../data/kernellab";
+
+const dims = [
+    { id: "d256", label: "D=256", note: "Qwen4 native", heads: "Hq=16, Hkv=2, D=256" },
+    { id: "d128", label: "D=128", note: "standard", heads: "Hq=32, Hkv=4, D=128" },
+] as const;
+
+const regimes = [
+    {
+        id: "cgCold",
+        label: "Cold-L2 CUDA Graph",
+        note: "256 MiB L2 flush between replays, as a layer runs inside a 40-layer model",
+        read: (s: Kv4Shape) => ({ fi: s.fiFp8CgColdUs, kv4: s.kv4CgColdUs, speedup: s.cgColdSpeedup }),
+    },
+    {
+        id: "eagerCold",
+        label: "Cold-L2 eager",
+        note: "the same flush, without CUDA Graph capture",
+        read: (s: Kv4Shape) => ({ fi: s.fiFp8EagerColdUs, kv4: s.kv4EagerColdUs, speedup: s.eagerColdSpeedup }),
+    },
+    {
+        id: "cgWarm",
+        label: "Warm-L2 CUDA Graph",
+        note: "no flush: one layer replayed alone, an artificial L2 residency",
+        read: (s: Kv4Shape) => ({ fi: s.fiFp8CgWarmUs, kv4: s.kv4CgWarmUs, speedup: s.cgWarmSpeedup }),
+    },
+] as const;
+
+// One scale for all six views. The bars leave room at its far end for their numeral.
+const LOW = 0.8;
+const HIGH = 2.6;
+const TICKS = [1, 1.5, 2, 2.5];
+const at = (speedup: number) => Math.round(((speedup - LOW) / (HIGH - LOW)) * 10000) / 100;
+
+const fixed = (value: number, places: number) => value.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places });
+const contexts: Record<number, string> = { 8192: "8K", 32768: "32K", 131072: "131K" };
+
+const shapes = kv4Speedup.d256.map((shape) => {
+    const twin = kv4Speedup.d128.find((other) => other.bs === shape.bs && other.sl === shape.sl);
+    if (!twin) throw new Error(`No D=128 measurement for ${shape.shape}.`);
+    const by = { d256: shape, d128: twin };
+    return {
+        key: `${shape.bs}-${shape.sl}`,
+        bs: shape.bs,
+        sl: shape.sl,
+        by,
+        ten: kv4TenLayers.find((row) => row.bs === shape.bs && row.sl === shape.sl),
+        // The six readings of this shape, one for each view.
+        views: dims.flatMap((dim) => regimes.map((regime) => ({ dim: dim.id, regime: regime.id, ...regime.read(by[dim.id]) }))),
+    };
+});
+const groups = [...new Set(shapes.map((shape) => shape.sl))].map((sl) => ({ sl, rows: shapes.filter((shape) => shape.sl === sl) }));
+
+// The reading the figure opens on: the largest shape, where the saving is largest.
+const opening = shapes.reduce((most, shape) => ((shape.ten?.savedMs ?? 0) > (most.ten?.savedMs ?? 0) ? shape : most)).key;
+
+const longest = Math.max(...shapes.map((shape) => shape.sl));
+const range = (dim: "d256" | "d128") => {
+    const values = kv4Speedup[dim].filter((shape) => shape.sl === longest).map((shape) => shape.cgColdSpeedup);
+    return `${Math.min(...values).toFixed(3)}x to ${Math.max(...values).toFixed(3)}x`;
+};
+const cosines = [...kv4Speedup.d256, ...kv4Speedup.d128].map((shape) => shape.cosSimVsFp8);
+const most = shapes.find((shape) => shape.key === opening);
+---
+
+<figure class="chart kv4s" data-switch="kv4_speedup_bars" data-readout="kv4_speedup" data-dim="d256" data-regime="cgCold" style={`--parity: ${at(1)}`}>
+    <div class="sheet">
+        <div class="top">
+            <p class="title">
+                <b class="chart-title">NVFP4 KV4 paged decode against FlashInfer FP8 E4M3</b>
+                <i class="chart-note">one layer, one decode step, FlashInfer 0.7.6.post1 at 1.0x</i>
+            </p>
+            <div class="switches">
+                <p class="chart-switch" role="group" aria-label="Head dimension">
+                    <span>Head</span>
+                    {
+                        dims.map((dim, i) => (
+                            <button type="button" data-set="dim" data-to={dim.id} aria-pressed={i === 0 ? "true" : "false"}>
+                                <span class="chart-num">{dim.label}</span> {dim.note}
+                            </button>
+                        ))
+                    }
+                </p>
+                <p class="chart-switch" role="group" aria-label="Timing regime">
+                    <span>Regime</span>
+                    {
+                        regimes.map((regime, i) => (
+                            <button type="button" data-set="regime" data-to={regime.id} aria-pressed={i === 0 ? "true" : "false"}>
+                                {regime.label}
+                            </button>
+                        ))
+                    }
+                </p>
+            </div>
+            <p class="regime chart-note">
+                {regimes.map((regime) => <span data-r={regime.id}>{regime.note}</span>)}
+            </p>
+        </div>
+
+        {
+            groups.map((group) => (
+                <div class="group">
+                    <p class="context">
+                        <b class="chart-title">{contexts[group.sl]} context</b>
+                        <span class="chart-num">{group.sl.toLocaleString("en-US")} cached tokens</span>
+                    </p>
+                    <ol class="rows">
+                        {group.rows.map((shape) => (
+                            <li class="row" data-option={shape.key} data-on={shape.key === opening || undefined}>
+                                <p class="who">
+                                    <button type="button" class="chart-num" data-option={shape.key} aria-pressed={shape.key === opening ? "true" : "false"}>
+                                        bs={shape.bs}
+                                    </button>
+                                </p>
+                                <p class="bars">
+                                    {shape.views.map((view) => (
+                                        <span
+                                            class:list={["bar", { under: view.speedup < 1 }]}
+                                            data-d={view.dim}
+                                            data-r={view.regime}
+                                            style={`--from: ${at(Math.min(1, view.speedup))}; --to: ${at(Math.max(1, view.speedup))}`}
+                                        >
+                                            <i aria-hidden="true" />
+                                            <b class="chart-num">{view.speedup.toFixed(3)}x</b>
+                                        </span>
+                                    ))}
+                                </p>
+                                <p class="times chart-num" aria-hidden="true">
+                                    {shape.views.map((view) => (
+                                        <span data-d={view.dim} data-r={view.regime}>
+                                            <span>{fixed(view.fi, 2)}</span> to {fixed(view.kv4, 2)} us
+                                        </span>
+                                    ))}
+                                </p>
+                            </li>
+                        ))}
+                    </ol>
+                </div>
+            ))
+        }
+
+        <div class="axis" aria-hidden="true">
+            <p class="scale chart-num">
+                {
+                    TICKS.map((tick) => (
+                        <span class="tick" style={`--at: ${at(tick)}`}>
+                            <b>{tick.toFixed(1)}x</b>
+                        </span>
+                    ))
+                }
+            </p>
+        </div>
+
+        <div class="foot">
+            <p class="key">
+                <span>
+                    <i class="swatch" aria-hidden="true"></i>
+                    KV4 faster, measured from the 1.0x line
+                </span>
+                <span class="slow">
+                    <i class="swatch" aria-hidden="true"></i>
+                    KV4 slower than FlashInfer FP8
+                </span>
+                <span class="chart-hint">
+                    <span class="mouse">Point at</span>
+                    <span class="touch">Tap</span> a row for its timings.
+                </span>
+            </p>
+            <div class="chart-readout">
+                {
+                    shapes.map((shape) => (
+                        <div class="chart-pane" data-pane={shape.key} data-off={shape.key !== opening || undefined}>
+                            <p class="chart-at">
+                                <b class="chart-num">
+                                    bs={shape.bs}, {contexts[shape.sl]}
+                                </b>
+                                <span>
+                                    {dims.map((dim) => (
+                                        <span class="chart-num" data-d={dim.id}>
+                                            {dim.heads}
+                                        </span>
+                                    ))}
+                                    {regimes.map((regime) => (
+                                        <span data-r={regime.id}>, {regime.label}</span>
+                                    ))}
+                                </span>
+                            </p>
+                            <dl>
+                                <div>
+                                    <dt>FlashInfer FP8 E4M3</dt>
+                                    <dd>
+                                        {shape.views.map((view) => (
+                                            <span data-d={view.dim} data-r={view.regime}>
+                                                {fixed(view.fi, 2)} us
+                                            </span>
+                                        ))}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>NVFP4 KV4</dt>
+                                    <dd>
+                                        {shape.views.map((view) => (
+                                            <span data-d={view.dim} data-r={view.regime}>
+                                                {fixed(view.kv4, 2)} us
+                                            </span>
+                                        ))}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>Speedup</dt>
+                                    <dd>
+                                        {shape.views.map((view) => (
+                                            <span class:list={{ slow: view.speedup < 1 }} data-d={view.dim} data-r={view.regime}>
+                                                {view.speedup.toFixed(3)}x
+                                            </span>
+                                        ))}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>Output cosine against FP8</dt>
+                                    <dd>
+                                        {dims.map((dim) => (
+                                            <span data-d={dim.id}>{shape.by[dim.id].cosSimVsFp8.toFixed(4)}</span>
+                                        ))}
+                                    </dd>
+                                </div>
+                                {shape.ten && (
+                                    <div class="ten">
+                                        <dt>Ten dense D=256 layers, cold-L2 CUDA Graph</dt>
+                                        <dd>
+                                            {shape.ten.fiFp8Ms.toFixed(3)} <span>to</span> {shape.ten.kv4Ms.toFixed(3)} ms, saves {shape.ten.savedMs.toFixed(3)} ms a step
+                                        </dd>
+                                    </div>
+                                )}
+                            </dl>
+                        </div>
+                    ))
+                }
+            </div>
+        </div>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. 3</b>The NVFP4 KV4 kernel against FlashInfer 0.7.6.post1 FP8 E4M3 paged decode on sm_120, one attention layer at nine shapes, two head
+        dimensions and three timing regimes. Under cold-L2 CUDA Graphs at {longest.toLocaleString("en-US")} tokens KV4 is {range("d256")} faster at Qwen4's
+        native D=256 and {range("d128")} at D=128, and its output cosine against FP8 stays between {Math.min(...cosines).toFixed(4)} and {
+            Math.max(...cosines).toFixed(4)
+        } on all {cosines.length} shapes.{
+            most?.ten && ` Across ten dense D=256 layers at bs=${most.bs}, ${contexts[most.sl]}, that is ${most.ten.savedMs.toFixed(3)} ms saved on every decode step.`
+        }
+    </figcaption>
+</figure>
+
+<script>
+    import "./readout";
+    import "./controls";
+</script>
+
+<style>
+    /* The figure steps outside the reading column, as the wide tables around it do. */
+    .kv4s {
+        --who: 5rem;
+        --times: 12.5rem;
+        --room: 3.9rem;
+        width: min(100vw - 2 * var(--gutter), 60rem);
+        margin: 2.4rem 0 2.6rem 50%;
+        transform: translateX(-50%);
+    }
+
+    /* Of the six readings each row carries, only the one for the view that is set shows. */
+    .kv4s:not([data-dim="d256"]) [data-d="d256"],
+    .kv4s:not([data-dim="d128"]) [data-d="d128"],
+    .kv4s:not([data-regime="cgCold"]) [data-r="cgCold"],
+    .kv4s:not([data-regime="eagerCold"]) [data-r="eagerCold"],
+    .kv4s:not([data-regime="cgWarm"]) [data-r="cgWarm"] {
+        display: none;
+    }
+
+    /* The ten-layer timing exists for one view only. Elsewhere it keeps its line, so a toggle
+       never moves the page under the reader. */
+    .kv4s:not([data-dim="d256"][data-regime="cgCold"]) .ten {
+        visibility: hidden;
+    }
+
+    .sheet {
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .top {
+        padding-block: 1.25rem 1.1rem;
+    }
+
+    .title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+    }
+
+    .switches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.7rem 3rem;
+        margin-top: 1.1rem;
+    }
+
+    /* The three regime notes share one cell: the longest sets its height, so a toggle moves nothing. */
+    .regime {
+        display: grid;
+        margin-top: 0.7rem;
+    }
+
+    .regime > span {
+        grid-area: 1 / 1;
+    }
+
+    .kv4s:not([data-regime="cgCold"]) .regime [data-r="cgCold"],
+    .kv4s:not([data-regime="eagerCold"]) .regime [data-r="eagerCold"],
+    .kv4s:not([data-regime="cgWarm"]) .regime [data-r="cgWarm"] {
+        display: block;
+        visibility: hidden;
+    }
+
+    .group {
+        display: grid;
+        grid-template-columns: var(--who) minmax(0, 1fr);
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .context {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+        padding-block: 0.8rem 0.55rem;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .context span {
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .rows {
+        grid-column: 1 / -1;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .row {
+        display: grid;
+        grid-template-columns: var(--who) minmax(0, 1fr) var(--times);
+        align-items: center;
+        min-height: 2.7rem;
+        margin: 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .row:last-child {
+        border-bottom: 0;
+    }
+
+    .row[data-on] {
+        background: var(--live-wash);
+    }
+
+    .who button {
+        margin: 0;
+        padding: 0.3rem 0;
+        font-size: 0.8125rem;
+        font-weight: 400;
+        color: var(--fg);
+        background: none;
+        border: 0;
+        border-radius: 0;
+        cursor: pointer;
+    }
+
+    /* The 1.0x line is one line down every row of the group. */
+    .bars {
+        position: relative;
+        align-self: stretch;
+    }
+
+    .bars::before {
+        position: absolute;
+        inset-block: 0;
+        left: calc((100% - var(--room)) * var(--parity) / 100);
+        content: "";
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .bar {
+        position: absolute;
+        inset: 0;
+    }
+
+    .bar i {
+        position: absolute;
+        top: calc(50% - 0.4375rem);
+        left: calc((100% - var(--room)) * var(--from) / 100);
+        width: calc((100% - var(--room)) * (var(--to) - var(--from)) / 100);
+        height: 0.875rem;
+        background: var(--fg);
+    }
+
+    .bar b {
+        position: absolute;
+        top: 50%;
+        left: calc((100% - var(--room)) * var(--to) / 100 + 0.55rem);
+        font-size: 0.75rem;
+        font-weight: 400;
+        line-height: 1;
+        transform: translateY(-50%);
+    }
+
+    .bar.under i {
+        background: var(--sig);
+    }
+
+    .bar.under b,
+    .chart-pane .slow {
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    .times {
+        font-size: 0.6875rem;
+        text-align: right;
+        color: var(--fg);
+    }
+
+    .times span span {
+        color: var(--dim);
+    }
+
+    .axis {
+        display: grid;
+        grid-template-columns: var(--who) minmax(0, 1fr) var(--times);
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .scale {
+        position: relative;
+        grid-column: 2;
+        height: 1.9rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .tick {
+        position: absolute;
+        top: 0;
+        left: calc((100% - var(--room)) * var(--at) / 100);
+        height: 5px;
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .tick b {
+        position: absolute;
+        top: 0.6rem;
+        left: 0;
+        font-weight: 400;
+        line-height: 1;
+        transform: translateX(-50%);
+    }
+
+    .foot {
+        padding-block: 1rem 1.3rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 1.6rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .key > span:not(.chart-hint) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .swatch {
+        width: 1.1rem;
+        height: 0.6rem;
+        background: var(--fg);
+    }
+
+    .slow .swatch {
+        background: var(--sig);
+    }
+
+    .key .chart-hint {
+        margin-left: auto;
+    }
+
+    .chart-readout {
+        margin-top: 1rem;
+    }
+
+    .chart-pane dl {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.6rem 1rem;
+        margin-top: 0.7rem;
+    }
+
+    .chart-pane .ten {
+        grid-column: 1 / -1;
+    }
+
+    .ten dd span {
+        font-family: var(--sans);
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    /* Narrower than its columns, a row stands on two lines: the batch and its timings, then the bar. */
+    @media (max-width: 46rem) {
+        .kv4s {
+            --who: 3.6rem;
+            --room: 3.6rem;
+        }
+
+        .switches {
+            gap: 0.7rem 2rem;
+        }
+
+        /* The shape, then its heads and regime on a line of their own, whichever regime is named. */
+        .chart-at > span {
+            flex-basis: 100%;
+        }
+
+        .row {
+            grid-template-columns: var(--who) minmax(0, 1fr);
+            padding-top: 0.5rem;
+        }
+
+        .times {
+            grid-area: 1 / 2;
+        }
+
+        .bars {
+            grid-area: 2 / 1 / 3 / -1;
+            height: 2rem;
+        }
+
+        .axis {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .scale {
+            grid-column: 1;
+        }
+
+        .key .chart-hint {
+            margin-left: 0;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>

@@ -1,6 +1,15 @@
 {
-    "checkedAt": "2026-12-10",
+    "checkedAt": "2026-12-11",
     "prs": [
+        {
+            "repo": "turboderp-org/exllamav3",
+            "number": 722,
+            "engine": "ExLlamaV3",
+            "kind": "Feature",
+            "title": "NanbeigeForCausalLM looped transformer and looped DFlash2 support",
+            "proof": "3.19x decode at c1 (16.89 to 53.95 tok/s); 768/768 greedy-exact at c3 on L4",
+            "status": "merged"
+        },
         {
             "repo": "ggml-org/llama.cpp",
             "number": 34254,
@@ -29,12 +38,12 @@
             "status": "merged"
         },
         {
-            "repo": "turboderp-org/exllamav3",
-            "number": 722,
-            "engine": "ExLlamaV3",
-            "kind": "Feature",
-            "title": "NanbeigeForCausalLM looped transformer and looped DFlash2 support",
-            "proof": "3.19x decode at c1 (16.89 to 53.95 tok/s); 768/768 greedy-exact at c3 on L4",
+            "repo": "vllm-project/vllm",
+            "number": 73469,
+            "engine": "vLLM",
+            "kind": "Fix",
+            "title": "[Bugfix][Spec Decode] Guard XPress argmax kernels against NaN OOB reads",
+            "proof": "",
             "status": "open"
         },
         {
@@ -74,12 +83,30 @@
             "status": "open"
         },
         {
+            "repo": "ggml-org/llama.cpp",
+            "number": 34342,
+            "engine": "llama.cpp",
+            "kind": "Fix",
+            "title": "ergo : record t_layer_inp and guard ReLU^2 FFN down projections against FP16 overflow",
+            "proof": "",
+            "status": "open"
+        },
+        {
             "repo": "jundot/omlx",
             "number": 6286,
             "engine": "oMLX",
             "kind": "Perf",
             "title": "MoE offload: two-tier Zipfian expert slot cache and anti-inversion prefill",
             "proof": "~40% fewer decode NVMe misses; +10.4% cold, +20.9% warm decode on M5 32GB",
+            "status": "open"
+        },
+        {
+            "repo": "jundot/omlx",
+            "number": 6236,
+            "engine": "oMLX",
+            "kind": "Fix",
+            "title": "Tool calling: ignore quoted <function= markers in prose",
+            "proof": "HTTP 500 removed; 1,746 passed, 0 failed; linear time on adversarial input",
             "status": "open"
         },
         {

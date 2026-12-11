@@ -5,7 +5,7 @@ import { rehypeTables } from "./src/lib/rehype-tables.mjs";
 
 // Report figures and social cards are drawn as pages (src/figures) and shipped as prints of
 // them, so their routes exist only while developing.
-const cards = ["nodelike", "report-01", "research", "upstream"];
+const cards = ["nodelike", "report-01", "report-02", "research", "upstream"];
 const figures = {
     name: "figures",
     hooks: {

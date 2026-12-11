@@ -30,7 +30,7 @@ export const pillars: Pillar[] = [
         name: "Anumana",
         kind: "Inference lab",
         pitch: "Where open models break on consumer hardware, measured.",
-        body: "Quantization cliffs, 128K KV-cache retention, and serving recipes for Macs and single GPUs, across vLLM, llama.cpp, MLX, and oMLX.",
+        body: "Quantization cliffs, 128K KV-cache retention, and sanitizer-gated CUDA kernels for Blackwell sm_120, with serving recipes for Macs and single GPUs across vLLM, llama.cpp, MLX, and oMLX.",
         facts: ["Quantization cliffs", "128K KV retention", "Mac + single-GPU recipes"],
         links: [
             { label: "Research", href: "/research", primary: true },

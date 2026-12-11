@@ -1,0 +1,802 @@
+---
+// Fig. 1 of Report No. 2, drawn on the page: Campaign 01, every one of its 55 candidates in the
+// order it was evaluated, one target at a time. A kernel that passed all five gates stands at its
+// best held-out speed as a share of the GDDR7 roofline, and the line is the best timed so far.
+// A rejected kernel was never timed, so it sits under the plot: grey where Gate 2 fuzzing threw
+// it out, brass where it passed fuzzing and compute-sanitizer then caught it.
+import "./chart.css";
+import { campaign, kv4Milestones, kv4Ncu, rooflineGbs, tracks, type Candidate, type TrackId } from "../../data/kernellab";
+
+const targets: { id: TrackId; name: string; task: string; against: string }[] = [
+    { id: "kv4", name: "KV4 paged decode", task: "kv4_paged_decode_sm120", against: "FlashInfer 0.7.7 FP8 E4M3 paged decode" },
+    { id: "gdn", name: "GDN recurrent decode", task: "gdn_recurrent_sm120", against: "fla 0.6.1" },
+];
+
+const fixed = (value: number, places: number) => value.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places });
+const times = (value: number) => `${value.toFixed(4)}x`;
+const hundredth = (value: number) => Math.round(value * 100) / 100;
+// An error as the archive prints it: 5.96e-08.
+const sci = (value: number) => {
+    if (!Number.isFinite(value)) return "inf";
+    if (value === 0) return "0.0";
+    const [mantissa, exponent] = value.toExponential(2).split("e");
+    return `${mantissa}e${Number(exponent) < 0 ? "-" : "+"}${String(Math.abs(Number(exponent))).padStart(2, "0")}`;
+};
+const backends = { triton: "Triton", cuda: "CUDA C++" };
+const milestones = new Set(kv4Milestones.map((mark) => mark.candidateId));
+
+interface Fact {
+    term: string;
+    value: string;
+    wide?: boolean;
+}
+
+const views = targets.map((target) => {
+    const rows = tracks[target.id];
+    const passed = rows.filter((c) => c.status === "passed");
+    // The champion is the kernel the archive kept: the best held-out geomean of those that passed every gate.
+    const champion = passed.reduce((best, c) => ((c.heldoutSpeedupGeomean ?? 0) > (best.heldoutSpeedupGeomean ?? 0) ? c : best));
+
+    // The running best. Each kernel that beats everything timed before it steps the line up.
+    let best = -1;
+    const path: string[] = [];
+    const leads: Candidate[] = [];
+    rows.forEach((c, i) => {
+        if (c.heldoutRooflinePct === null || c.heldoutRooflinePct <= best) return;
+        const y = hundredth(100 - c.heldoutRooflinePct);
+        path.push(path.length ? `H${i + 0.5}V${y}` : `M${i + 0.5},${y}`);
+        leads.push(c);
+        best = c.heldoutRooflinePct;
+    });
+    path.push(`H${rows.length - 0.5}`);
+
+    // The numerals: the first kernel to pass, the champion, and the milestones between them. A
+    // phone has room for fewer, so the ones that crowd a more important neighbour drop out there.
+    const named = rows.filter((c) => c === passed[0] || c === champion || milestones.has(c.candidateId));
+    const gain = (c: Candidate) => (c.heldoutRooflinePct ?? 0) - (leads[leads.indexOf(c) - 1]?.heldoutRooflinePct ?? 0);
+    const roomy: Candidate[] = [];
+    for (const c of [champion, passed[0], ...named.filter((c) => c !== champion && c !== passed[0]).sort((a, b) => gain(b) - gain(a))]) {
+        if (roomy.every((other) => Math.abs(other.index - c.index) >= 4)) roomy.push(c);
+    }
+
+    const count = (status: Candidate["status"]) => rows.filter((c) => c.status === status).length;
+    const generations = [...new Set(rows.map((c) => c.generation))].map((generation) => ({
+        generation,
+        span: rows.filter((c) => c.generation === generation).length,
+    }));
+
+    const candidates = rows.map((c) => {
+        const ncu = kv4Ncu[c.candidateId];
+        const caught = c.sanitizerFailure;
+        const verdict =
+            c.status === "passed"
+                ? c === champion
+                    ? "Passed all five gates. The campaign champion."
+                    : "Passed all five gates."
+                : caught
+                  ? `Caught at Gate 3 by ${caught.tool}: ${caught.errorCount} ${caught.errorCount === 1 ? "error" : "errors"}.`
+                  : "Rejected at Gate 2, the FP32 oracle and adversarial fuzzing.";
+        const facts: Fact[] = [];
+        if (c.heldoutRooflinePct !== null && c.heldoutEffectiveGbsMax !== null) {
+            facts.push({ term: "Held-out roofline", value: `${c.heldoutRooflinePct.toFixed(2)}%` });
+            facts.push({ term: "Held-out peak", value: `${fixed(c.heldoutEffectiveGbsMax, 2)} GB/s` });
+        }
+        if (c.heldoutSpeedupGeomean !== null) facts.push({ term: "Held-out geomean", value: times(c.heldoutSpeedupGeomean) });
+        if (c.peakHeldoutSpeedup !== null) facts.push({ term: "Best held-out shape", value: times(c.peakHeldoutSpeedup) });
+        if (c.devSpeedupGeomean !== null) facts.push({ term: "Dev geomean", value: times(c.devSpeedupGeomean) });
+        if (caught) {
+            facts.push({ term: "compute-sanitizer tool", value: caught.tool });
+            facts.push({ term: "Errors, exit code", value: `${caught.errorCount}, ${caught.returncode}` });
+            facts.push({ term: "First error line", value: caught.firstErrorLine, wide: true });
+        }
+        if (c.gate2FailedCases.length) facts.push({ term: "Fuzz cases failed", value: c.gate2FailedCases.join(", "), wide: true });
+        if (c.maxAbsErr !== null) facts.push({ term: "Max abs error", value: sci(c.maxAbsErr) });
+        if (c.minCosSim !== null) facts.push({ term: "Min cosine", value: c.minCosSim.toFixed(8) });
+
+        const counters: Fact[] = [];
+        if (ncu) {
+            counters.push({ term: "DRAM throughput", value: `${ncu.dramThroughputPct.toFixed(2)}%` });
+            counters.push({ term: "SM throughput", value: `${ncu.smThroughputPct.toFixed(2)}%` });
+            counters.push({ term: "Warps active", value: `${ncu.warpsActivePct.toFixed(2)}%` });
+            if (ncu.stallLongScoreboardPct !== null) counters.push({ term: "Long scoreboard stall", value: `${ncu.stallLongScoreboardPct.toFixed(2)}%` });
+            if (ncu.stallBarrierPct !== undefined) counters.push({ term: "Barrier stall", value: `${ncu.stallBarrierPct.toFixed(1)}%` });
+            if (ncu.stage1GpuTimeUs !== undefined && ncu.combineGpuTimeUs !== undefined) {
+                counters.push({ term: "Stage 1, combine", value: `${ncu.stage1GpuTimeUs.toFixed(2)} us, ${ncu.combineGpuTimeUs.toFixed(2)} us` });
+            }
+            if (ncu.cuobjdump) counters.push({ term: "cuobjdump", value: ncu.cuobjdump, wide: true });
+        }
+
+        return {
+            c,
+            verdict,
+            facts,
+            counters,
+            ncu,
+            champion: c === champion,
+            lead: leads.includes(c),
+            named: named.includes(c),
+            tight: named.includes(c) && !roomy.includes(c),
+            // What a screen reader hears for the column.
+            spoken:
+                c.heldoutRooflinePct !== null
+                    ? `passed all five gates, ${c.heldoutRooflinePct.toFixed(2)} percent of the roofline`
+                    : caught
+                      ? `caught at Gate 3 by ${caught.tool}, ${caught.errorCount} errors`
+                      : "rejected at Gate 2 fuzzing",
+        };
+    });
+
+    return { target, candidates, champion, generations, path: path.join(""), passed: passed.length, fuzzed: count("fuzz_rejected"), caught: count("sanitizer_caught") };
+});
+
+const opening = views[0];
+---
+
+<figure class="chart kl" data-switch="kernellab_evolution" data-view={opening.target.id}>
+    <div class="sheet">
+        <div class="top">
+            <p class="title">
+                <b class="chart-title">Campaign 01 on Blackwell sm_120</b>
+                <i class="chart-note">best held-out speed, as a share of the GDDR7 roofline</i>
+            </p>
+            <p class="chart-switch" role="group" aria-label="Kernel target">
+                {
+                    views.map((view) => (
+                        <button type="button" data-set="view" data-to={view.target.id} aria-pressed={view === opening ? "true" : "false"}>
+                            {view.target.name}
+                            <span class="chart-num">{view.candidates.length}</span>
+                        </button>
+                    ))
+                }
+            </p>
+        </div>
+
+        {
+            views.map((view) => (
+                <section class="track" data-track={view.target.id} data-readout={`kernellab_${view.target.id}`} style={`--n: ${view.candidates.length}`}>
+                    <div class="plot">
+                        <div class="field">
+                            <p class="roof" aria-hidden="true">
+                                GDDR7 streaming roofline, <span class="chart-num">{fixed(rooflineGbs, 2)} GB/s</span>
+                            </p>
+                            {[100, 75, 50, 25, 0].map((tick) => (
+                                <i class:list={["grid", { ends: tick === 0, roofline: tick === 100 }]} style={`--y: ${tick}`} aria-hidden="true">
+                                    <b class="chart-num">{tick === 100 ? "100%" : tick}</b>
+                                </i>
+                            ))}
+                            <i class="lane fuzz" aria-hidden="true">
+                                <b>Gate 2</b>
+                            </i>
+                            <i class="lane san" aria-hidden="true">
+                                <b>Gate 3</b>
+                            </i>
+                            <svg viewBox={`0 0 ${view.candidates.length} 100`} preserveAspectRatio="none" aria-hidden="true">
+                                <path d={view.path} />
+                            </svg>
+                            <div class="slots">
+                                {view.candidates.map(({ c, champion, lead, named, tight, ncu, spoken }) => (
+                                    <button
+                                        type="button"
+                                        class:list={["slot", c.status, { champion, lead, tight, profiled: Boolean(ncu) }]}
+                                        style={c.heldoutRooflinePct === null ? undefined : `--y: ${c.heldoutRooflinePct}`}
+                                        data-option={c.candidateId}
+                                        data-on={champion || undefined}
+                                        aria-pressed={champion ? "true" : "false"}
+                                    >
+                                        <span class="sr-only">
+                                            {c.candidateId}, generation {c.generation}, {spoken}
+                                        </span>
+                                        {c.status === "passed" && <i class="dot" aria-hidden="true" />}
+                                        {named && c.heldoutRooflinePct !== null && (
+                                            <span class="val chart-num" aria-hidden="true">
+                                                {c.heldoutRooflinePct.toFixed(2)}
+                                            </span>
+                                        )}
+                                        {c.status !== "passed" && <i class="mark" aria-hidden="true" />}
+                                        {c.sanitizerFailure && (
+                                            <b class="count chart-num" aria-hidden="true">
+                                                {c.sanitizerFailure.errorCount}
+                                            </b>
+                                        )}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <p class="gens chart-num" aria-hidden="true">
+                            {view.generations.map((group) => (
+                                <span style={`--span: ${group.span}`}>{group.generation}</span>
+                            ))}
+                        </p>
+                        <p class="unit">generation, candidates in the order they were evaluated</p>
+
+                        <p class="key">
+                            <span>
+                                <i class="dot" aria-hidden="true" />
+                                {view.passed} passed all five gates
+                            </span>
+                            <span>
+                                <i class="mark" aria-hidden="true" />
+                                {view.fuzzed} failed Gate 2 fuzzing
+                            </span>
+                            <span class="san">
+                                <i class="mark" aria-hidden="true" />
+                                {view.caught} passed fuzzing, caught by compute-sanitizer
+                            </span>
+                            <span>
+                                <i class="stroke" aria-hidden="true" />
+                                best timed so far
+                            </span>
+                            {view.candidates.some((candidate) => candidate.ncu) && (
+                                <span>
+                                    <i class="dot ringed" aria-hidden="true" />
+                                    profiled with sudo ncu
+                                </span>
+                            )}
+                        </p>
+                        <p class="basis">
+                            Speedups are against {view.target.against}. A rejected kernel is never timed, so it has no height: the numeral under a brass mark is
+                            its sanitizer error count.
+                        </p>
+                    </div>
+
+                    <div class="side">
+                        <p class="hint">
+                            <span class="chart-hint">
+                                <span class="mouse">Point at</span>
+                                <span class="touch">Tap</span> a candidate for its record.
+                            </span>
+                            <span class="chart-steps">
+                                <button type="button" data-step="-1">
+                                    Previous
+                                </button>
+                                <button type="button" data-step="1">
+                                    Next
+                                </button>
+                            </span>
+                        </p>
+                        <div class="chart-readout">
+                            {view.candidates.map(({ c, champion, verdict, facts, counters, ncu }) => (
+                                <div class:list={["chart-pane", c.status]} data-pane={c.candidateId} data-off={!champion || undefined}>
+                                    <p class="chart-at">
+                                        <b class="chart-num" set:html={c.candidateId.replaceAll("_", "_<wbr>")} />
+                                    </p>
+                                    <p class="where">
+                                        Generation {c.generation}, candidate {c.index} of {view.candidates.length}, <span class="chart-num">{c.island}</span>,{" "}
+                                        {backends[c.backend]}
+                                    </p>
+                                    <p class="verdict">{verdict}</p>
+                                    <p class="chart-note">{c.hypothesis}</p>
+                                    <dl>
+                                        {facts.map((fact) => (
+                                            <div class:list={{ wide: fact.wide }}>
+                                                <dt>{fact.term}</dt>
+                                                <dd>{fact.value}</dd>
+                                            </div>
+                                        ))}
+                                    </dl>
+                                    {ncu && (
+                                        <div class="ncu">
+                                            <p class="sub">
+                                                sudo ncu on <span class="chart-num">dev_bs16_sl32768</span>
+                                            </p>
+                                            <dl>
+                                                {counters.map((fact) => (
+                                                    <div class:list={{ wide: fact.wide }}>
+                                                        <dt>{fact.term}</dt>
+                                                        <dd>{fact.value}</dd>
+                                                    </div>
+                                                ))}
+                                            </dl>
+                                            <p class="takeaway">{ncu.takeaway}</p>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </section>
+            ))
+        }
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. 1</b>Campaign 01, the closed-loop search on one RTX PRO 6000 Blackwell (sm_120): all {campaign.totalCandidatesEvaluated} candidates, {
+            views.map((view) => `${view.candidates.length} for ${view.target.name}`).join(" and ")
+        }. The {campaign.totalAllGatesPassed} that passed all five gates climb toward the {fixed(rooflineGbs, 2)} GB/s GDDR7 streaming roofline. Gate 2 fuzzing
+        rejected {campaign.totalGate2FuzzCatches}, and four-tool compute-sanitizer caught {campaign.totalSanitizerCatches} more that had passed it, marked in
+        brass.
+    </figcaption>
+</figure>
+
+<script>
+    import "./readout";
+    import "./controls";
+</script>
+
+<style>
+    .kl {
+        /* The plot is this tall, and a kernel's height in it is its share of the roofline. */
+        --h: 19rem;
+        --axis: 3.4rem;
+        --gap: clamp(2.5rem, 5vw, 5rem);
+        --fuzz: 1.55rem;
+        --san: 3.3rem;
+        --lanes: 5.2rem;
+    }
+
+    /* Both targets stand in the same cell, so that switching between them never moves the report below. */
+    .sheet {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        padding-block: 1.5rem 1.6rem;
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.9rem 2rem;
+    }
+
+    .title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+    }
+
+    .chart-switch button span {
+        margin-left: 0.3rem;
+        font-size: 0.6875rem;
+    }
+
+    .kl[data-view="kv4"] [data-track="gdn"],
+    .kl[data-view="gdn"] [data-track="kv4"] {
+        visibility: hidden;
+    }
+
+    .track {
+        display: grid;
+        grid-area: 2 / 1;
+        min-width: 0;
+        grid-template-columns: minmax(0, 1.78fr) minmax(0, 1fr);
+        column-gap: var(--gap);
+        margin-top: 1.6rem;
+    }
+
+    /* The plot */
+    .field {
+        position: relative;
+        height: calc(var(--h) + var(--lanes));
+        margin: 1.5rem 0 0 var(--axis);
+    }
+
+    .roof {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 0.35rem);
+        font-size: 0.6875rem;
+        line-height: 1;
+        color: var(--dim);
+    }
+
+    .roof span {
+        color: var(--fg);
+    }
+
+    .grid {
+        position: absolute;
+        top: calc((100 - var(--y)) * var(--h) / 100);
+        inset-inline: 0;
+        border-top: 1px solid var(--line);
+    }
+
+    .grid.ends {
+        border-top-color: var(--line-strong);
+    }
+
+    .grid.roofline {
+        height: 1px;
+        background: repeating-linear-gradient(90deg, var(--fg) 0 2px, transparent 2px 6px);
+        border: 0;
+    }
+
+    .grid b,
+    .lane b {
+        position: absolute;
+        right: calc(100% + 0.6rem);
+        font-size: 0.625rem;
+        font-weight: 400;
+        font-style: normal;
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--dim);
+    }
+
+    .grid b {
+        top: 0;
+        transform: translateY(-50%);
+    }
+
+    /* Under the plot, the two lanes of what never got timed. */
+    .lane {
+        position: absolute;
+        inset-inline: 0;
+    }
+
+    .lane.fuzz {
+        top: calc(var(--h) + var(--fuzz));
+    }
+
+    .lane.san {
+        top: calc(var(--h) + var(--san));
+    }
+
+    .lane b {
+        top: 0;
+        font-family: var(--sans);
+        letter-spacing: 0.012em;
+        transform: translateY(-50%);
+    }
+
+    .lane.san b {
+        color: var(--sig);
+    }
+
+    svg {
+        position: absolute;
+        inset: 0 0 auto;
+        width: 100%;
+        height: var(--h);
+        overflow: visible;
+    }
+
+    path {
+        fill: none;
+        stroke: var(--fg);
+        stroke-width: 1.5;
+        stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
+    }
+
+    /* A candidate is a column: pointing anywhere in it reads that kernel. */
+    .slots {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    }
+
+    .slot {
+        position: relative;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        border-radius: 0;
+        cursor: pointer;
+    }
+
+    .slot[data-on] {
+        background: var(--live-wash);
+        box-shadow: inset 0 1.5px 0 var(--fg);
+    }
+
+    .slot:focus-visible {
+        outline-offset: -2px;
+    }
+
+    .dot,
+    .mark {
+        position: absolute;
+        left: 50%;
+        box-sizing: border-box;
+    }
+
+    .dot {
+        top: calc((100 - var(--y)) * var(--h) / 100);
+        width: 7px;
+        height: 7px;
+        margin: -3.5px 0 0 -3.5px;
+        background: var(--bg);
+        border: 1.25px solid color-mix(in srgb, var(--fg) 46%, var(--bg));
+        border-radius: 50%;
+    }
+
+    .lead .dot {
+        border-color: var(--fg);
+    }
+
+    .champion .dot {
+        width: 9px;
+        height: 9px;
+        margin: -4.5px 0 0 -4.5px;
+        background: var(--fg);
+        border-color: var(--fg);
+    }
+
+    .profiled .dot,
+    .dot.ringed {
+        box-shadow:
+            0 0 0 2px var(--bg),
+            0 0 0 3px var(--held);
+    }
+
+    .val {
+        position: absolute;
+        top: calc((100 - var(--y)) * var(--h) / 100 - 1.3rem);
+        left: 50%;
+        font-size: 0.6875rem;
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--fg);
+        text-shadow:
+            1.5px 0 var(--bg),
+            -1.5px 0 var(--bg),
+            0 1.5px var(--bg),
+            0 -1.5px var(--bg);
+        transform: translateX(-50%);
+    }
+
+    .champion .val {
+        font-weight: 600;
+    }
+
+    /* A rejection is a small diamond: hollow and grey from fuzzing, solid brass from the sanitizer. */
+    .mark {
+        top: calc(var(--h) + var(--fuzz));
+        width: 7px;
+        height: 7px;
+        margin: -3.5px 0 0 -3.5px;
+        border: 1.25px solid color-mix(in srgb, var(--fg) 46%, var(--bg));
+        transform: rotate(45deg);
+    }
+
+    .sanitizer_caught .mark,
+    .key .san .mark {
+        background: var(--sig);
+        border-color: var(--sig);
+    }
+
+    .sanitizer_caught .mark {
+        top: calc(var(--h) + var(--san));
+    }
+
+    .count {
+        position: absolute;
+        top: calc(var(--h) + var(--san) + 0.6rem);
+        left: 50%;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        line-height: 1;
+        color: var(--sig);
+        transform: translateX(-50%);
+    }
+
+    /* The axis: one numeral to a generation, over as many columns as it had candidates. */
+    .gens {
+        display: grid;
+        grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+        margin-left: var(--axis);
+        font-size: 0.625rem;
+        color: var(--dim);
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .gens span {
+        grid-column: span var(--span);
+        padding-top: 0.45rem;
+        text-align: center;
+        border-left: 1px solid var(--line);
+    }
+
+    .gens span:first-child {
+        border-left: 0;
+    }
+
+    .unit {
+        margin: 0.35rem 0 0 var(--axis);
+        font-size: 0.625rem;
+        text-align: center;
+        color: var(--dim);
+    }
+
+    .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.45rem 1.5rem;
+        margin-top: 1.3rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .key span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+    }
+
+    .key .dot,
+    .key .mark {
+        position: static;
+        flex: none;
+        margin: 0;
+    }
+
+    .key .dot {
+        border-color: var(--fg);
+    }
+
+    .key .san {
+        color: var(--sig);
+    }
+
+    .stroke {
+        width: 1.2rem;
+        height: 1.5px;
+        background: var(--fg);
+    }
+
+    .basis {
+        max-width: 38rem;
+        margin-top: 0.7rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    /* The record of the candidate pointed at. */
+    .side {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .side::before {
+        position: absolute;
+        inset: 0 auto 0 calc(var(--gap) / -2);
+        content: "";
+        border-left: 1px solid var(--line);
+    }
+
+    .hint {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.4rem 1rem;
+        min-height: 1.6rem;
+        font-size: 0.6875rem;
+    }
+
+    .chart-readout {
+        margin-top: 0.9rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .chart-at b {
+        overflow-wrap: anywhere;
+    }
+
+    .where {
+        margin-top: 0.3rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .where span {
+        overflow-wrap: anywhere;
+    }
+
+    .verdict {
+        margin-top: 0.8rem;
+        font-weight: 500;
+    }
+
+    .sanitizer_caught .verdict {
+        color: var(--sig);
+    }
+
+    .chart-pane .chart-note {
+        margin-top: 0.3rem;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .chart-pane dl {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.6rem 1rem;
+        margin-top: 0.9rem;
+    }
+
+    .chart-pane .wide {
+        grid-column: 1 / -1;
+    }
+
+    .chart-pane dd {
+        overflow-wrap: anywhere;
+    }
+
+    .wide dd {
+        font-size: 0.75rem;
+        line-height: 1.45;
+    }
+
+    .ncu {
+        margin-top: 1rem;
+        padding-top: 0.85rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .sub {
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    .ncu dl {
+        margin-top: 0.6rem;
+    }
+
+    .takeaway {
+        margin-top: 0.8rem;
+        font-size: 0.75rem;
+        line-height: 1.45;
+        color: var(--dim);
+    }
+
+    /* Below the width of plot and record side by side, the record goes under the plot. */
+    @media (max-width: 68rem) {
+        .track {
+            grid-template-columns: minmax(0, 1fr);
+            row-gap: 1.8rem;
+        }
+
+        .side::before {
+            content: none;
+        }
+
+        .side {
+            padding-top: 1.2rem;
+            border-top: 1px solid var(--line-strong);
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 40rem) {
+        .kl {
+            --h: 14rem;
+            --axis: 2.7rem;
+        }
+
+        .tight .val {
+            display: none;
+        }
+
+        .val,
+        .count {
+            font-size: 0.625rem;
+        }
+
+        .grid b,
+        .lane b {
+            right: calc(100% + 0.4rem);
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>

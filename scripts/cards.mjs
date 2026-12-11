@@ -1,7 +1,7 @@
 // Prints the social cards. Each card is drawn as a page under /figures/cards, served only by
 // `npm run dev` (see src/figures/cards and astro.config.mjs). Capture each page at 1200 x 630
 // and 2x, save the captures in one folder under the card's name (nodelike.png, report-01.png,
-// research.png, upstream.png), and hand that folder to this script:
+// report-02.png, research.png, upstream.png), and hand that folder to this script:
 //
 //   npm run cards -- path/to/captures
 //
@@ -11,7 +11,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import sharp from "sharp";
 
-const CARDS = ["nodelike", "report-01", "research", "upstream"];
+const CARDS = ["nodelike", "report-01", "report-02", "research", "upstream"];
 const WIDTH = 1200;
 const HEIGHT = 630;
 const QUALITY = 90;

@@ -112,3 +112,67 @@
         display: none;
     }
 }
+
+/* A switch between the views of a figure (controls.ts): words on a line, the one showing
+   underlined. What it switches is a view of the same measurements, never a different figure. */
+.chart-switch {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 1.4rem;
+}
+
+.chart-switch > span {
+    font-size: 0.6875rem;
+    color: var(--dim);
+}
+
+.chart-switch button {
+    margin: 0;
+    padding: 0 0 0.28rem;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 450;
+    color: var(--dim);
+    background: none;
+    border: 0;
+    border-bottom: 1.5px solid transparent;
+    border-radius: 0;
+    cursor: pointer;
+}
+
+.chart-switch button:hover {
+    color: var(--fg);
+}
+
+.chart-switch button[aria-pressed="true"] {
+    color: var(--fg);
+    border-bottom-color: var(--fg);
+}
+
+/* Steps to the reading before and after, shown once the script that works them has arrived. */
+.chart-steps {
+    display: none;
+    gap: 0.4rem;
+}
+
+[data-ready] .chart-steps {
+    display: inline-flex;
+}
+
+.chart-steps button {
+    margin: 0;
+    padding: 0.3rem 0.6rem;
+    font: 500 0.6875rem/1 var(--sans);
+    letter-spacing: 0.012em;
+    color: var(--dim);
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    cursor: pointer;
+}
+
+.chart-steps button:hover {
+    color: var(--fg);
+    border-color: var(--line-strong);
+}

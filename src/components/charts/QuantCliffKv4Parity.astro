@@ -1,0 +1,509 @@
+---
+// Fig. 5 of Report No. 2, drawn on the page: the 24 paired QuantCliff-128K tasks, one column to
+// a task, grouped by context bucket. Two strips say whether the task passed on stock FP8 KV and
+// on the GDN champion with NVFP4 KV4, so a regression would show as a filled block over a hollow
+// one, and there is none. Under them, how close the first-token distributions of the two arms
+// were, with brass where the first token itself came out different.
+import "./chart.css";
+import { parity, parityTasks } from "../../data/kernellab";
+
+const names: Record<number, string> = { 0: "short", 16384: "16K", 32768: "32K", 65536: "64K", 131072: "131K" };
+const whole = (value: number) => value.toLocaleString("en-US");
+const mark = (passed: boolean) => (passed ? "PASS" : "FAIL");
+
+const groups = parity.buckets.map((bucket) => {
+    const tasks = parityTasks.filter((task) => task.contextBucketTokens === bucket.tokens);
+    const both = tasks.filter((task) => task.baselinePassed && task.kernellabPassed).length;
+    // One count is printed for both arms, so it has to be true of both.
+    if (tasks.length !== bucket.total || both !== bucket.baselinePass || both !== bucket.kernellabPass) {
+        throw new Error(`The ${bucket.tokens}-token bucket of the parity figure does not match its summary.`);
+    }
+    const name = names[bucket.tokens] ?? String(bucket.tokens);
+    return { ...bucket, name, place: name === "short" ? "short prompt" : `${name} context`, tasks, both };
+});
+
+// The opening reading: the 131K task whose first-token distribution moved the most, and still passed.
+const deepest = groups[groups.length - 1];
+if (!deepest || deepest.tasks.length === 0) throw new Error("The parity figure needs its deepest context bucket.");
+const opening = deepest.tasks.reduce((low, task) => (task.probCosineSim < low.probCosineSim ? task : low)).taskId;
+const differing = parityTasks.filter((task) => !task.firstTokenMatch).length;
+---
+
+<figure class="chart par" data-readout="quantcliff_parity">
+    <div class="sheet">
+        <p class="top">
+            <b class="chart-title">QuantCliff-128K, {parity.totalTasks} tasks, paired</b>
+            <i class="chart-note">the same prompts on both arms, graded in a sandbox: {parity.regressions} regressions</i>
+        </p>
+
+        <div class="matrix" data-sweep>
+            <div class="mrow heads">
+                <p class="label">
+                    <b>Context bucket</b>
+                    <span>tasks passed on both arms</span>
+                </p>
+                <div class="cells">
+                    {
+                        groups.map((group) => (
+                            <p class="grp" style={`--n: ${group.total}`}>
+                                <b class="chart-num">{group.name}</b>
+                                <span class="chart-num">
+                                    {group.both}/{group.total}
+                                    <span class="sr-only"> passed on both arms</span>
+                                </span>
+                            </p>
+                        ))
+                    }
+                </div>
+            </div>
+
+            <div class="mrow strip">
+                <p class="label">
+                    <b>Stock FP8 KV</b>
+                    <span class="chart-num">
+                        {parity.baselinePassed}/{parity.totalTasks}
+                    </span>
+                </p>
+                <div class="cells">
+                    {
+                        groups.map((group) => (
+                            <p class="grp" style={`--n: ${group.total}`}>
+                                {group.tasks.map((task) => (
+                                    <button
+                                        type="button"
+                                        class:list={["cell", task.baselinePassed ? "pass" : "fail"]}
+                                        data-option={task.taskId}
+                                        data-on={task.taskId === opening || undefined}
+                                        aria-pressed={task.taskId === opening ? "true" : "false"}
+                                    >
+                                        <span class="sr-only">
+                                            {task.taskId}, {group.place}: stock FP8 KV {mark(task.baselinePassed)}, NVFP4 KV4 {mark(task.kernellabPassed)}
+                                        </span>
+                                    </button>
+                                ))}
+                            </p>
+                        ))
+                    }
+                </div>
+            </div>
+
+            <div class="mrow strip" aria-hidden="true">
+                <p class="label">
+                    <b>GDN + NVFP4 KV4</b>
+                    <span class="chart-num">
+                        {parity.kernellabPassed}/{parity.totalTasks}
+                    </span>
+                </p>
+                <div class="cells">
+                    {
+                        groups.map((group) => (
+                            <p class="grp" style={`--n: ${group.total}`}>
+                                {group.tasks.map((task) => (
+                                    <i
+                                        class:list={[
+                                            "cell",
+                                            task.kernellabPassed ? "pass" : "fail",
+                                            { regress: task.baselinePassed && !task.kernellabPassed },
+                                        ]}
+                                        data-option={task.taskId}
+                                        data-on={task.taskId === opening || undefined}
+                                    />
+                                ))}
+                            </p>
+                        ))
+                    }
+                </div>
+            </div>
+
+            <div class="mrow cosine" aria-hidden="true">
+                <p class="label">
+                    <b>First-token agreement</b>
+                    <span>probability cosine of KV4 against stock, bar from 0 to 1</span>
+                </p>
+                <div class="cells">
+                    {
+                        groups.map((group) => (
+                            <p class="grp" style={`--n: ${group.total}`}>
+                                {group.tasks.map((task) => (
+                                    <i
+                                        class:list={["cos", { differs: !task.firstTokenMatch }]}
+                                        style={`--v: ${task.probCosineSim}`}
+                                        data-option={task.taskId}
+                                        data-on={task.taskId === opening || undefined}
+                                    />
+                                ))}
+                            </p>
+                        ))
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="foot">
+            <p class="key">
+                <span>
+                    <i class="cell pass" aria-hidden="true"></i>
+                    pass
+                </span>
+                <span>
+                    <i class="cell fail" aria-hidden="true"></i>
+                    fail
+                </span>
+                <span class="sig">
+                    <i class="cos differs" aria-hidden="true"></i>
+                    first token differs from stock ({differing} of {parity.totalTasks})
+                </span>
+                <span class="steer">
+                    <span class="chart-hint">
+                        <span class="mouse">Point at</span>
+                        <span class="touch">Tap</span> a column for its task.
+                    </span>
+                    <span class="chart-steps">
+                        <button type="button" data-step="-1">Previous</button>
+                        <button type="button" data-step="1">Next</button>
+                    </span>
+                </span>
+            </p>
+            <div class="chart-readout">
+                {
+                    groups.flatMap((group) =>
+                        group.tasks.map((task) => (
+                            <div class="chart-pane" data-pane={task.taskId} data-off={task.taskId !== opening || undefined}>
+                                <p class="chart-at">
+                                    <b class="chart-num">{task.taskId}</b>
+                                    <span>
+                                        {task.pillar}, {task.language}, {group.place}
+                                    </span>
+                                </p>
+                                <dl>
+                                    <div>
+                                        <dt>Prompt tokens</dt>
+                                        <dd>{whole(task.promptTokens)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Needle depth</dt>
+                                        <dd>{task.needleDepth < 0 ? "n/a" : task.needleDepth.toFixed(2)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Stock FP8 KV</dt>
+                                        <dd>{mark(task.baselinePassed)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>GDN + NVFP4 KV4</dt>
+                                        <dd class:list={{ sig: task.baselinePassed && !task.kernellabPassed }}>{mark(task.kernellabPassed)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>First token</dt>
+                                        <dd class:list={{ sig: !task.firstTokenMatch }}>{task.firstTokenMatch ? "same" : "differs"}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Probability cosine</dt>
+                                        <dd>{task.probCosineSim.toFixed(4)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Logprob cosine</dt>
+                                        <dd>{task.sharedLogprobCosineSim.toFixed(4)}</dd>
+                                    </div>
+                                </dl>
+                            </div>
+                        )),
+                    )
+                }
+            </div>
+        </div>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. 5</b>QuantCliff-128K on live Qwen4-35B-A3B-FP8, {parity.totalTasks} stratified tasks graded in a deterministic sandbox. Stock FP8 KV passes {
+            parity.baselinePassed
+        } of {parity.totalTasks} and the GDN champion with NVFP4 KV4 passes the same {parity.bothPass}: {parity.regressions} regressions, {parity.improvements} improvements,
+        and {deepest.both} of {deepest.total} at 131,072 tokens. The first token matched on {parity.nextToken.top1Matches} of {parity.totalTasks} tasks (mean probability
+        cosine {parity.nextToken.meanProbCosineSim.toFixed(6)}) and on {parity.nextToken128k.top1Matches} of {parity.nextToken128k.tasks} at 131K ({
+            parity.nextToken128k.meanProbCosineSim.toFixed(6)
+        }), where all {deepest.both} still reached passing code.
+    </figcaption>
+</figure>
+
+<script>
+    import "./readout";
+    import "./controls";
+</script>
+
+<style>
+    /* The figure steps outside the reading column, as the wide tables around it do. */
+    .par {
+        --who: 11.5rem;
+        --gap: 1rem;
+        width: min(100vw - 2 * var(--gutter), 60rem);
+        margin: 2.4rem 0 2.6rem 50%;
+        transform: translateX(-50%);
+    }
+
+    .sheet {
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+        padding-block: 1.25rem 1rem;
+    }
+
+    .matrix {
+        padding-block: 0.9rem 1.5rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .mrow {
+        display: grid;
+        grid-template-columns: var(--who) minmax(0, 1fr);
+        column-gap: 1.25rem;
+        align-items: center;
+    }
+
+    .mrow + .mrow {
+        margin-top: 4px;
+    }
+
+    .mrow.cosine {
+        margin-top: 1.1rem;
+    }
+
+    .label b {
+        display: block;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        line-height: 1.25;
+        color: var(--fg);
+    }
+
+    .label span {
+        display: block;
+        margin-top: 0.1rem;
+        font-size: 0.6875rem;
+        line-height: 1.3;
+        color: var(--dim);
+    }
+
+    .strip .label {
+        display: flex;
+        align-items: baseline;
+        gap: 0.7rem;
+    }
+
+    .strip .label span {
+        margin: 0;
+        font-size: 0.75rem;
+        color: var(--fg);
+    }
+
+    .cells {
+        display: flex;
+        gap: var(--gap);
+        min-width: 0;
+    }
+
+    .grp {
+        display: grid;
+        flex: var(--n) 1 0px;
+        grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .heads .grp {
+        display: block;
+        padding-bottom: 0.5rem;
+        font-size: 0.75rem;
+        line-height: 1.3;
+    }
+
+    .heads .grp b {
+        display: block;
+        font-weight: 500;
+        color: var(--fg);
+    }
+
+    .heads .grp > span {
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .cell {
+        display: block;
+        height: 1.5rem;
+        margin: 0;
+        padding: 0;
+        background: none;
+        border: 0;
+        border-radius: 0;
+    }
+
+    button.cell {
+        cursor: pointer;
+    }
+
+    .cell.pass {
+        background: var(--held);
+    }
+
+    .cell.fail {
+        border: 1.5px solid var(--held);
+    }
+
+    .cell.pass[data-on] {
+        background: var(--fg);
+    }
+
+    .cell.fail[data-on] {
+        border-color: var(--fg);
+    }
+
+    /* Passed on stock, failed on KV4: the one thing this figure is looking for. */
+    .cell.regress {
+        border-color: var(--sig);
+        background: var(--wash);
+    }
+
+    .cosine .cells {
+        align-self: stretch;
+    }
+
+    .cos {
+        position: relative;
+        display: block;
+        height: 3.6rem;
+        border-top: 1px dotted var(--line-strong);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .cos::before {
+        content: "";
+        position: absolute;
+        inset: auto 0 0;
+        height: calc(var(--v) * 100%);
+        background: var(--held);
+    }
+
+    .cos.differs::before {
+        background: var(--sig);
+    }
+
+    .cos[data-on]:not(.differs)::before {
+        background: var(--fg);
+    }
+
+    /* The column being read is underlined. */
+    .cos[data-on]::after {
+        content: "";
+        position: absolute;
+        inset: auto 0 -0.5rem;
+        height: 2px;
+        background: var(--fg);
+    }
+
+    .foot {
+        padding-block: 0.9rem 1.3rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.6rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .key > span:not(.steer) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .key .cell {
+        width: 0.7rem;
+        height: 0.7rem;
+    }
+
+    .key .cos {
+        width: 0.5rem;
+        height: 0.9rem;
+        border: 0;
+    }
+
+    .key .cos::before {
+        height: 100%;
+    }
+
+    .sig {
+        color: var(--sig);
+    }
+
+    .steer {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.9rem;
+        margin-left: auto;
+    }
+
+    .chart-readout {
+        margin-top: 1rem;
+    }
+
+    .chart-pane dl {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0.5rem 1rem;
+        margin-top: 0.7rem;
+    }
+
+    /* Narrower than its columns, each strip carries its name above it. */
+    @media (max-width: 46rem) {
+        .par {
+            --gap: 0.45rem;
+        }
+
+        .mrow {
+            display: block;
+        }
+
+        .mrow + .mrow {
+            margin-top: 0.8rem;
+        }
+
+        .heads .label {
+            display: none;
+        }
+
+        .label {
+            margin-bottom: 0.35rem;
+        }
+
+        .label span {
+            font-size: 0.6875rem;
+        }
+
+        .grp {
+            gap: 1.5px;
+        }
+
+        .heads .grp {
+            padding-bottom: 0;
+        }
+
+        .steer {
+            width: 100%;
+            margin-left: 0;
+            justify-content: space-between;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>

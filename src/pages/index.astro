@@ -9,11 +9,15 @@ import Worktrees from "../components/Worktrees.astro";
 import { pillars, tools } from "../data/projects";
 import { upstream } from "../data/upstream";
 import { curve, curveTasks } from "../data/curve";
+import { campaign, kv4Milestones, rooflineGbs, tracks } from "../data/kernellab";
 import { formatDate, formatList, reportHref } from "../lib/format";
 
 const [sikemux, anumana, quantcliff] = pillars;
-const reports = (await getCollection("reports", ({ data }) => !data.draft)).sort((a, b) => a.data.number - b.data.number);
-const report = reports[0];
+// Chapter IV is set by hand for the two reports it shows: the latest leads, on its own band.
+const reports = await getCollection("reports", ({ data }) => !data.draft);
+const kernelLab = reports.find((entry) => entry.data.number === 2);
+const report = reports.find((entry) => entry.data.number === 1);
+if (!kernelLab || !report) throw new Error("The home page shows Reports No. 1 and No. 2, and one of them is missing.");
 
 // The counts live in the ledger at /upstream. Here the chapter only names the engines.
 const engines = [...new Set(upstream.map((p) => p.engine))];
@@ -22,7 +26,17 @@ const engines = [...new Set(upstream.map((p) => p.engine))];
 const commands = /(quantcliff eval|quantcliff diagnose|verify-submission)/g;
 const quantcliffBody = quantcliff.body.replace(commands, "<code>$1</code>");
 
-// Fig. 2 sets every numeral at the height of its own score.
+// Fig. 2 sets six KV4 kernels of Report No. 2 at the height of their share of the roofline.
+const fixed = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const top = Math.max(...kv4Milestones.map((m) => m.rooflinePct));
+const climb = kv4Milestones.map((m) => {
+    const gbs = tracks.kv4.find((c) => c.candidateId === m.candidateId)?.heldoutEffectiveGbsMax;
+    if (gbs == null) throw new Error(`Fig. 2 names ${m.candidateId}, which Campaign 01 never timed on held-out shapes.`);
+    return { ...m, gbs, drop: top - m.rooflinePct };
+});
+const caughtOn = (target: keyof typeof tracks) => tracks[target].filter((c) => c.status === "sanitizer_caught").length;
+
+// Fig. 3 sets every numeral at the height of its own score.
 const best = Math.max(...curve.map((c) => c.pass));
 const worst = Math.min(...curve.map((c) => c.pass));
 
@@ -30,7 +44,7 @@ const contents = [
     { no: "I", name: sikemux.name, kind: sikemux.kind, href: "#sikemux" },
     { no: "II", name: anumana.name, kind: anumana.kind, href: "#anumana" },
     { no: "III", name: quantcliff.name, kind: quantcliff.kind, href: "#quantcliff" },
-    { no: "IV", name: `Report No. ${report.data.number}`, kind: report.data.shortTitle, href: "#report" },
+    { no: "IV", name: `Report No. ${kernelLab.data.number}`, kind: kernelLab.data.shortTitle, href: "#report" },
     { no: "V", name: "Upstream", kind: "Fixes sent back upstream", href: "#upstream" },
 ];
 ---
@@ -143,13 +157,60 @@ const contents = [
         </div>
     </section>
 
-    <section id="report" class="band report" data-tone="stone">
+    <section id="report" class="band report" data-tone="night">
         <div class="wrap">
-            <Chapter no="IV" kind={`Anumana Report No. ${report.data.number}`} />
+            <Chapter no="IV" kind={`Anumana Report No. ${kernelLab.data.number}`} />
+            <h2 class="heading">Fifty-five kernels.<br />Five were unsafe.</h2>
+
+            <figure class="climb">
+                <p class="caught">
+                    <span class="marks" aria-hidden="true">{Array.from({ length: campaign.totalSanitizerCatches }, () => <i />)}</span>
+                    {campaign.totalSanitizerCatches} passed fuzzing and failed compute-sanitizer
+                </p>
+                <ol>
+                    {
+                        climb.map((m) => (
+                            <li style={`--drop: ${m.drop.toFixed(2)}`}>
+                                <span class="score">
+                                    {m.rooflinePct.toFixed(2)}
+                                    <span class="sr-only">percent of the roofline, {fixed(m.gbs)} GB/s, at</span>
+                                </span>
+                                <span class="fmt gen">{m.label}</span>
+                                <span class="bpw rate">{fixed(m.gbs)} GB/s</span>
+                            </li>
+                        ))
+                    }
+                </ol>
+                <figcaption class="caption">
+                    <b>Fig. 2</b>Best held-out speed of the KV4 paged-decode kernel on one RTX PRO 6000 Blackwell, as a percent of its {fixed(rooflineGbs)} GB/s
+                    GDDR7 streaming roofline, at six kernels of Campaign 01. Each numeral is set at the height of its own share. Of {
+                        campaign.totalCandidatesEvaluated
+                    } candidates, {campaign.totalSanitizerCatches} passed numerical fuzzing and failed compute-sanitizer: {caughtOn("kv4")} on this target, {
+                        caughtOn("gdn")
+                    } on Gated DeltaNet.
+                </figcaption>
+            </figure>
+
+            <div class="split">
+                <p class="body summary">{kernelLab.data.summary}</p>
+                <div class="go">
+                    <p class="label">{formatDate(kernelLab.data.publishedAt)}</p>
+                    <a class="read" href={reportHref(kernelLab.id)}>Read Report No. {kernelLab.data.number}</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="report-1" class="band report" data-tone="stone">
+        <div class="wrap">
+            <p class="chapter">
+                <span class="chapter-rule" aria-hidden="true"></span>
+                <span>Anumana Report No. {report.data.number}</span>
+            </p>
             <h2 class="heading">Flat to three bits.<br />Then it breaks.</h2>
 
             <figure class="cliff">
-                <ol style={`--span: ${(best - worst).toFixed(1)}`}>
+                <ol>
                     {
                         curve.map((c) => (
                             <li class:list={{ fell: c.pass === worst }} style={`--drop: ${(best - c.pass).toFixed(1)}`}>
@@ -166,7 +227,7 @@ const contents = [
                     }
                 </ol>
                 <figcaption class="caption">
-                    <b>Fig. 2</b>Overall pass@1 (%) for {report.data.model} on {report.data.benchmark}, from 16 bits per weight down to about 2.1. Each
+                    <b>Fig. 3</b>Overall pass@1 (%) for {report.data.model} on {report.data.benchmark}, from 16 bits per weight down to about 2.1. Each
                     numeral is set at the height of its own score.
                 </figcaption>
             </figure>
@@ -388,22 +449,72 @@ const contents = [
         padding-block: 1.1rem 2.5rem;
     }
 
-    /* IV. The report */
-    .cliff {
+    /* IV. The reports: the latest climbs, the one before it falls. Both are set the same way,
+       every numeral at its own height. */
+    .cliff,
+    .climb {
         margin-top: clamp(3.5rem, 8vw, 6.5rem);
     }
 
-    .cliff ol {
-        --step: clamp(7px, 1.35vw, 18px);
+    .climb {
+        position: relative;
+    }
+
+    .climb ol {
+        --step: clamp(1px, 0.2vw, 2.7px);
+    }
+
+    .climb .score {
+        font-size: clamp(1rem, 4.9vw, 4.25rem);
+    }
+
+    /* What the verifier threw out is the only brass in the figure. It stands in the corner the
+       climb leaves empty. */
+    .caught {
+        position: absolute;
+        top: 0.2rem;
+        left: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.9rem;
+        max-width: 46%;
+        font-family: var(--sans);
+        font-size: 0.875rem;
+        font-weight: 450;
+        line-height: 1.35;
+        letter-spacing: 0.01em;
+        color: var(--sig);
+    }
+
+    .marks {
+        display: inline-flex;
+        flex: none;
+        gap: 0.5rem;
+    }
+
+    .marks i {
+        width: 0.5rem;
+        height: 0.5rem;
+        background: var(--sig);
+        transform: rotate(45deg);
+    }
+
+    .cliff ol,
+    .climb ol {
         display: grid;
         grid-template-columns: repeat(6, minmax(0, 1fr));
         column-gap: clamp(0.4rem, 1.6vw, 1.75rem);
         margin: 0;
-        padding: 0 0 calc(var(--span) * var(--step) * 0);
+        padding: 0;
         list-style: none;
     }
 
-    .cliff li {
+    .cliff ol {
+        --step: clamp(7px, 1.35vw, 18px);
+    }
+
+    .cliff li,
+    .climb li {
         display: flex;
         flex-direction: column;
         padding-top: calc(var(--drop) * var(--step));
@@ -441,9 +552,14 @@ const contents = [
         color: var(--dim);
     }
 
-    .cliff .caption {
+    .cliff .caption,
+    .climb .caption {
         margin-top: 2.25rem;
         max-width: 36rem;
+    }
+
+    .climb .caption {
+        max-width: 40rem;
     }
 
     .report .split {
@@ -575,13 +691,28 @@ const contents = [
     }
 
     @media (max-width: 40rem) {
-        .fmt {
+        .fmt,
+        .rate {
             display: none;
         }
 
-        .bpw {
+        .bpw,
+        .gen {
             margin-top: 0.6rem;
             font-size: 0.6875rem;
+        }
+
+        /* On a phone the climb leaves no corner to stand in, so the catches go under the title. */
+        .gen {
+            display: block;
+            color: var(--dim);
+        }
+
+        .caught {
+            position: static;
+            max-width: none;
+            margin-bottom: 2rem;
+            font-size: 0.8125rem;
         }
 
         .contents a {

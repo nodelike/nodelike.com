@@ -53,6 +53,7 @@ The social cards are drawn as pages too, one each in `src/figures/cards/`, on th
 | --- | --- | --- |
 | `nodelike` | `public/images/og-nodelike.jpg` | `/` and any page that names no card of its own |
 | `report-01` | `public/images/og-report-01.jpg` | Report No. 1 (the overall curve, from `src/data/curve.ts`) |
+| `report-02` | `public/images/og-report-02.jpg` | Report No. 2 (the KV4 climb toward the roofline, from `src/data/kernellab.ts`) |
 | `research` | `public/images/og-research.jpg` | `/research` |
 | `upstream` | `public/images/og-upstream.jpg` | `/upstream` (the engines, from the ledger snapshot, and no counts) |
 

@@ -139,7 +139,7 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
     // Every code block gets a slim bar naming its language, with a quiet Copy
     // button. The bar sits above the scrolling block, so it never covers a line
     // and stays put when a long command is scrolled sideways.
-    const LANGUAGES: Record<string, string> = { bash: "Shell", sh: "Shell", bibtex: "BibTeX", json: "JSON", python: "Python" };
+    const LANGUAGES: Record<string, string> = { bash: "Shell", sh: "Shell", bibtex: "BibTeX", json: "JSON", python: "Python", cuda: "CUDA", cpp: "C++" };
     for (const pre of document.querySelectorAll<HTMLElement>(".prose pre, pre[data-copy]")) {
         const frame = document.createElement("div");
         frame.className = "code";

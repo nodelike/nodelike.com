@@ -1,0 +1,604 @@
+---
+// Fig. 4 of Report No. 2, drawn on the page: what one 96 GB card holds. Above, the KV-cache pool
+// vLLM allocated beside the weights, and how many 128K-token sequences fit in it at once under
+// each cache format, measured live: one stripe to a sequence, so the three bars can be counted.
+// Below, the raw footprint the difference comes from, by the dtype of the group-16 scales.
+import "./chart.css";
+import { kvFootprint, kvFormats, kvPool, type KvFormat } from "../../data/kernellab";
+
+// Addressable VRAM of the RTX PRO 6000 Blackwell, from the hardware table of the report (Section 1).
+const CARD_GIB = 94.97;
+// The far end of the sequence scale, a little past the longest bar.
+const SEQS = 55;
+const TICKS = [0, 10, 20, 30, 40, 50];
+
+const names: Record<KvFormat["id"], { name: string; bytes: string }> = {
+    bf16: { name: "BF16 KV", bytes: "2 bytes an element" },
+    fp8: { name: "FP8 KV", bytes: "1 byte an element" },
+    kv4: { name: "NVFP4 KV4", bytes: "4 bits an element, plus scales" },
+};
+
+const whole = (value: number) => value.toLocaleString("en-US");
+const formats = kvFormats.map((format) => ({ ...format, ...names[format.id], lead: format.id === "kv4" }));
+const kv4 = formats.find((format) => format.id === "kv4");
+const fp8 = formats.find((format) => format.id === "fp8");
+if (!kv4 || !fp8) throw new Error("The capacity figure needs both the FP8 and the NVFP4 KV4 measurements.");
+const opening = kv4.id;
+
+// The largest shape of the footprint table: the one the report quotes.
+const shape = kvFootprint.reduce((most, row) => (row.bs * row.sl > most.bs * most.sl ? row : most));
+const footprint = [
+    { name: "BF16", gib: shape.bf16Gib, ratio: "", state: "" },
+    { name: "FP8 E4M3", gib: shape.fp8Gib, ratio: "", state: "" },
+    { name: "NVFP4, FP32 scales", gib: shape.kv4Fp32ScaleGib, ratio: `${shape.kv4Fp32ScaleVsFp8.toFixed(3)}x FP8`, state: "packed by the kernel today" },
+    {
+        name: "NVFP4, FP16 scales",
+        gib: shape.kv4Fp16ScaleGib,
+        ratio: `${shape.kv4Fp16ScaleVsFp8.toFixed(3)}x FP8, ${shape.kv4Fp16ScaleVsBf16.toFixed(3)}x BF16`,
+        state: "next, not in the kernel yet",
+    },
+    { name: "NVFP4, FP8 scales", gib: shape.kv4Fp8ScaleGib, ratio: `${shape.kv4Fp8ScaleVsFp8.toFixed(3)}x FP8`, state: "next, not in the kernel yet" },
+];
+const widest = Math.max(...footprint.map((row) => row.gib));
+---
+
+<figure class="chart cap">
+    <div class="sheet">
+        <section class="live" data-readout="kv_capacity" style={`--max: ${SEQS}`}>
+            <p class="top">
+                <b class="chart-title">Live KV-cache capacity on one 96 GB card</b>
+                <i class="chart-note">vLLM serving Qwen4-35B-A3B-FP8, gpu_memory_utilization={kvPool.gpuMemoryUtilization}</i>
+            </p>
+
+            <div class="card" style={`--card: ${CARD_GIB}`}>
+                <p class="strip" aria-hidden="true">
+                    <i class="weights" style={`--gib: ${kvPool.weightsAndRuntimeGib}`}></i>
+                    <i class="pool" style={`--gib: ${kvPool.kvPoolGib}`}></i>
+                </p>
+                <p class="parts">
+                    <span style={`--gib: ${kvPool.weightsAndRuntimeGib}`}>
+                        <b class="chart-num">{kvPool.weightsAndRuntimeGib.toFixed(2)} GiB</b> weights and runtime
+                    </span>
+                    <span class="pool" style={`--gib: ${kvPool.kvPoolGib}`}>
+                        <b class="chart-num">{kvPool.kvPoolGib.toFixed(2)} GiB</b> KV-cache pool
+                    </span>
+                    <span class="rest">
+                        of <b class="chart-num">{CARD_GIB.toFixed(2)} GiB</b>
+                    </span>
+                </p>
+            </div>
+
+            <div class="line head" aria-hidden="true">
+                <p>what the pool holds</p>
+                <p>concurrent 128K-token sequences</p>
+                <p class="r">KV tokens</p>
+                <p class="r">against BF16</p>
+            </div>
+            <ol class="rows">
+                {
+                    formats.map((format) => (
+                        <li class:list={["line row", { lead: format.lead }]} data-option={format.id} data-on={format.id === opening || undefined}>
+                            <p class="who">
+                                <button type="button" class="chart-num" data-option={format.id} aria-pressed={format.id === opening ? "true" : "false"}>
+                                    {format.name}
+                                </button>
+                                <span>{format.bytes}</span>
+                            </p>
+                            <p class="bars">
+                                <i class="bar" style={`--n: ${format.seqs128k}`} aria-hidden="true" />
+                                <b class="chart-num">
+                                    {format.seqs128k.toFixed(2)}
+                                    <span class="sr-only"> concurrent 128K-token sequences,</span>
+                                </b>
+                            </p>
+                            <p class="tokens chart-num">
+                                {whole(format.kvTokens)}
+                                <span class="sr-only"> KV tokens,</span>
+                            </p>
+                            <p class="against chart-num">
+                                {format.vsBf16 === undefined ? "baseline" : `${format.vsBf16.toFixed(3)}x`}
+                                {format.vsFp8 !== undefined && <span>{format.vsFp8.toFixed(3)}x FP8</span>}
+                            </p>
+                        </li>
+                    ))
+                }
+            </ol>
+            <div class="line axis" aria-hidden="true">
+                <p class="scale chart-num">
+                    {
+                        TICKS.map((tick) => (
+                            <span class="tick" style={`--n: ${tick}`}>
+                                <b>{tick}</b>
+                            </span>
+                        ))
+                    }
+                </p>
+            </div>
+
+            <div class="foot">
+                <p class="key">
+                    <span>
+                        <i class="unit" aria-hidden="true"></i>
+                        one stripe is one sequence of 131,072 cached tokens
+                    </span>
+                    <span class="chart-hint">
+                        <span class="mouse">Point at</span>
+                        <span class="touch">Tap</span> a format for its allocation.
+                    </span>
+                </p>
+                <div class="chart-readout">
+                    {
+                        formats.map((format) => (
+                            <div class="chart-pane" data-pane={format.id} data-off={format.id !== opening || undefined}>
+                                <p class="chart-at">
+                                    <b class="chart-num">{format.name}</b>
+                                    <span>measured in the live vLLM KV-cache manager</span>
+                                </p>
+                                <dl>
+                                    <div>
+                                        <dt>GPU blocks</dt>
+                                        <dd>
+                                            {whole(format.numGpuBlocks)} <span>of</span> {whole(format.blockSize)} <span>tokens</span>
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt>KV tokens</dt>
+                                        <dd>{whole(format.kvTokens)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>128K sequences</dt>
+                                        <dd>{format.seqs128k.toFixed(2)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>135K sequences</dt>
+                                        <dd>{format.seqs135k.toFixed(2)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Against BF16</dt>
+                                        <dd>{format.vsBf16 === undefined ? "baseline" : `${format.vsBf16.toFixed(3)}x`}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Against FP8</dt>
+                                        <dd>{format.id === "fp8" ? "baseline" : format.vsFp8 === undefined ? "n/a" : `${format.vsFp8.toFixed(3)}x`}</dd>
+                                    </div>
+                                </dl>
+                            </div>
+                        ))
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="raw" style={`--max: ${widest}`}>
+            <p class="top">
+                <b class="chart-title">The raw footprint behind it</b>
+                <i class="chart-note">
+                    ten D=256 layers at bs={shape.bs}, {whole(shape.sl)} tokens, by the dtype of the group-16 scales
+                </i>
+            </p>
+            <ol class="rows">
+                {
+                    footprint.map((row) => (
+                        <li class:list={["line row", { next: row.state.startsWith("next"), lead: row.state.startsWith("packed") }]}>
+                            <p class="who">
+                                <b class="chart-num">{row.name}</b>
+                                {row.state && <span>{row.state}</span>}
+                            </p>
+                            <p class="bars">
+                                <i class="bar" style={`--n: ${row.gib}`} aria-hidden="true" />
+                                <b class="chart-num">{row.gib.toFixed(2)} GiB</b>
+                            </p>
+                            <p class="ratio chart-num">{row.ratio}</p>
+                        </li>
+                    ))
+                }
+            </ol>
+        </section>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. 4</b>What one 96 GB RTX PRO 6000 Blackwell holds. Above, measured in the live vLLM KV-cache manager: NVFP4 KV4 keeps {whole(kv4.kvTokens)} tokens
+        in the {kvPool.kvPoolGib.toFixed(2)} GiB pool, {kv4.vsBf16?.toFixed(3)}x BF16 and {kv4.vsFp8?.toFixed(3)}x FP8, which is {
+            (kv4.seqs128k - fp8.seqs128k).toFixed(2)
+        } more concurrent 128K sequences than FP8 on the same card. Below, the raw KV footprint of the ten full-attention layers. The kernel packs FP32 scales
+        today, and FP16 or FP8 scales would shrink it further.
+    </figcaption>
+</figure>
+
+<script>
+    import "./readout";
+</script>
+
+<style>
+    /* The figure steps outside the reading column, as the wide tables around it do. */
+    .cap {
+        --who: 12rem;
+        --room: 4.6rem;
+        width: min(100vw - 2 * var(--gutter), 60rem);
+        margin: 2.4rem 0 2.6rem 50%;
+        transform: translateX(-50%);
+    }
+
+    .sheet {
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    /* Its numerals carry their unit, so they need more room past the longest bar. */
+    .raw {
+        --room: 5.8rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+        padding-block: 1.25rem 0.9rem;
+    }
+
+    /* The card, to scale: what the weights take, the pool beside them, and the rest of it. */
+    .card {
+        padding-bottom: 1.3rem;
+    }
+
+    .strip {
+        display: flex;
+        height: 0.875rem;
+        outline: 1px solid var(--line-strong);
+        outline-offset: -1px;
+    }
+
+    .strip i {
+        width: calc(var(--gib) / var(--card) * 100%);
+    }
+
+    .strip .weights {
+        background: repeating-linear-gradient(135deg, var(--quiet) 0 1px, transparent 1px 5px);
+        border-right: 1px solid var(--line-strong);
+    }
+
+    .strip .pool {
+        background: var(--fg);
+    }
+
+    .parts {
+        display: flex;
+        margin-top: 0.5rem;
+        font-size: 0.6875rem;
+        line-height: 1.35;
+        color: var(--dim);
+    }
+
+    .parts span {
+        flex: none;
+        width: calc(var(--gib) / var(--card) * 100%);
+        padding-right: 0.8rem;
+    }
+
+    .parts .rest {
+        flex: 1;
+        width: auto;
+        padding-right: 0;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .parts b {
+        display: block;
+        font-size: 0.8125rem;
+        font-weight: 400;
+        color: var(--fg);
+    }
+
+    .parts .rest b {
+        display: inline;
+    }
+
+    .line {
+        display: grid;
+        grid-template-columns: var(--who) minmax(0, 1fr) 6.5rem 6.5rem;
+        column-gap: 1.25rem;
+        align-items: center;
+    }
+
+    .raw .line {
+        grid-template-columns: var(--who) minmax(0, 1fr) 13rem;
+    }
+
+    .head {
+        align-items: end;
+        padding-block: 0.6rem;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+        border-top: 1px solid var(--line-strong);
+        border-bottom: 1px solid var(--line);
+    }
+
+    .r,
+    .tokens,
+    .against,
+    .ratio {
+        text-align: right;
+    }
+
+    .rows {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .row {
+        min-height: 3.3rem;
+        margin: 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .raw .row {
+        min-height: 2.9rem;
+    }
+
+    .raw .row:first-child {
+        border-top: 1px solid var(--line);
+    }
+
+    .raw .row:last-child {
+        border-bottom: 0;
+    }
+
+    .row[data-on] {
+        background: var(--live-wash);
+    }
+
+    .who {
+        padding-block: 0.55rem;
+    }
+
+    .who button,
+    .who b {
+        display: block;
+        margin: 0;
+        padding: 0;
+        font-size: 0.875rem;
+        font-weight: 400;
+        line-height: 1.25;
+        text-align: left;
+        color: var(--fg);
+        background: none;
+        border: 0;
+        border-radius: 0;
+    }
+
+    .who button {
+        cursor: pointer;
+    }
+
+    .who span {
+        display: block;
+        margin-top: 0.2rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .bars {
+        display: flex;
+        align-items: center;
+        align-self: stretch;
+        min-width: 0;
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .bar {
+        flex: none;
+        width: calc((100% - var(--room)) * var(--n) / var(--max));
+        height: 0.875rem;
+        background: var(--held);
+    }
+
+    /* One stripe to a sequence: the tile is one sequence wide, so the last one is cut where the count ends. */
+    .live .bar {
+        height: 1.125rem;
+        background: linear-gradient(90deg, var(--held) calc(100% - 1.5px), transparent calc(100% - 1.5px)) 0 0 / calc(100% / var(--n)) 100%;
+    }
+
+    .live .lead .bar {
+        background-image: linear-gradient(90deg, var(--fg) calc(100% - 1.5px), transparent calc(100% - 1.5px));
+    }
+
+    .raw .lead .bar {
+        background: var(--fg);
+    }
+
+    /* What is not built yet is drawn as an outline. */
+    .next .bar {
+        background: none;
+        border: 1px solid var(--held);
+    }
+
+    .bars b {
+        padding-left: 0.55rem;
+        font-size: 0.75rem;
+        font-weight: 400;
+        white-space: nowrap;
+        color: color-mix(in srgb, var(--fg) 82%, var(--bg));
+    }
+
+    .lead .bars b,
+    .lead .tokens,
+    .lead .against {
+        font-weight: 600;
+        color: var(--fg);
+    }
+
+    .tokens,
+    .against,
+    .ratio {
+        font-size: 0.8125rem;
+    }
+
+    .against span {
+        display: block;
+        font-size: 0.6875rem;
+        font-weight: 400;
+        color: var(--dim);
+    }
+
+    .ratio {
+        font-size: 0.75rem;
+        color: var(--dim);
+    }
+
+    .axis {
+        align-items: start;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .scale {
+        position: relative;
+        grid-column: 2;
+        height: 1.9rem;
+    }
+
+    .tick {
+        position: absolute;
+        top: 0;
+        left: calc((100% - var(--room)) * var(--n) / var(--max));
+        height: 5px;
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .tick b {
+        position: absolute;
+        top: 0.6rem;
+        left: 0;
+        font-weight: 400;
+        line-height: 1;
+        transform: translateX(-50%);
+    }
+
+    .foot {
+        padding-block: 0.9rem 1.3rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 1.6rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .key > span:not(.chart-hint) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .key .unit {
+        width: 0.5rem;
+        height: 0.7rem;
+        background: var(--fg);
+    }
+
+    .key .chart-hint {
+        margin-left: auto;
+    }
+
+    .chart-readout {
+        margin-top: 1rem;
+    }
+
+    .chart-pane dl {
+        display: grid;
+        grid-template-columns: 1.6fr repeat(5, minmax(0, 1fr));
+        gap: 0.5rem 1rem;
+        margin-top: 0.7rem;
+    }
+
+    .chart-pane dd span {
+        font-family: var(--sans);
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    /* Narrower than its columns, a row stands on two lines: the name and its numbers, then the bar. */
+    @media (max-width: 46rem) {
+        .live {
+            --room: 4.2rem;
+        }
+
+        .line,
+        .raw .line {
+            grid-template-columns: minmax(0, 1fr) auto;
+            column-gap: 1rem;
+        }
+
+        .head {
+            display: none;
+        }
+
+        .live .rows {
+            border-top: 1px solid var(--line-strong);
+        }
+
+        .row {
+            padding-top: 0.6rem;
+        }
+
+        .who {
+            grid-row: 1 / span 2;
+            padding-block: 0;
+        }
+
+        .tokens,
+        .ratio {
+            grid-area: 1 / 2;
+            align-self: end;
+        }
+
+        .against {
+            grid-area: 2 / 2;
+            align-self: start;
+        }
+
+        .against span {
+            display: inline;
+            margin-left: 0.5rem;
+        }
+
+        .bars {
+            grid-area: 3 / 1 / 4 / -1;
+            height: 2.1rem;
+            margin-top: 0.4rem;
+        }
+
+        .raw .bars {
+            grid-row: 2;
+        }
+
+        .raw .who {
+            grid-row: 1;
+        }
+
+        .scale {
+            grid-column: 1 / -1;
+        }
+
+        .parts .rest {
+            display: none;
+        }
+
+        .key .chart-hint {
+            margin-left: 0;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>

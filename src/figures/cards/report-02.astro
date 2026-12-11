@@ -1,0 +1,182 @@
+---
+// The card of Report No. 2: the climb of the KV4 kernel toward the GDDR7 roofline, six named
+// kernels on one line, drawn from the numbers in src/data/kernellab.ts. The line is chalk because
+// it held. The only brass on the card is what the verifier threw out: the five kernels that
+// passed fuzzing and failed compute-sanitizer, and the words that say so.
+import Card from "./Card.astro";
+import { campaign, card, kv4Milestones, rooflineGbs, tracks } from "../../data/kernellab";
+
+// One point of the roofline is the same height all along the line.
+const PP = 1.5;
+const STEP = 166;
+const LEFT = 36;
+const TOP = 56;
+const WIDTH = 1080;
+
+const best = Math.max(...kv4Milestones.map((m) => m.rooflinePct));
+const marks = kv4Milestones.map((m, i) => {
+    const peak = tracks.kv4.find((c) => c.candidateId === m.candidateId)?.heldoutEffectiveGbsMax;
+    if (peak == null) throw new Error(`The card names ${m.candidateId}, which Campaign 01 never timed on held-out shapes.`);
+    return { ...m, gbs: peak, x: LEFT + STEP * i, y: TOP + (best - m.rooflinePct) * PP };
+});
+const last = marks.length - 1;
+const lowest = Math.max(...marks.map((m) => m.y));
+const NAMES = lowest + 56;
+const HEIGHT = NAMES + 34;
+const points = marks.map((m) => `${m.x},${m.y}`).join(" ");
+const gbs = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// The catches, one diamond each.
+const DIAMOND = 9;
+const caught = Array.from({ length: campaign.totalSanitizerCatches }, (_, i) => LEFT + 4 + i * 30);
+const diamond = (x: number, y: number) => `${x},${y - DIAMOND} ${x + DIAMOND},${y} ${x},${y + DIAMOND} ${x - DIAMOND},${y}`;
+---
+
+<Card title="Card: Report No. 2" section={card.section} address="nodelike.com/research">
+    <h1 class="title">{card.headline} <span>{card.headlineBrass}</span></h1>
+
+    <svg
+        class="climb"
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        width={WIDTH}
+        height={HEIGHT}
+        role="img"
+        aria-label="Held-out speed of six KV4 kernels as a share of the GDDR7 roofline"
+    >
+        <g class="caught">
+            {caught.map((x) => <polygon points={diamond(x, 30)} />)}
+            <text x={(caught[caught.length - 1] ?? LEFT) + 26} y={37}>
+                passed fuzzing, failed compute-sanitizer
+            </text>
+        </g>
+        <polyline points={points}></polyline>
+        {
+            marks.map((m, i) => (
+                <g class:list={{ champion: i === last }}>
+                    <circle cx={m.x} cy={m.y} r={i === last ? 10 : 7.5} />
+                    {i === last ? (
+                        <text class="value" x={m.x + 28} y={m.y + 21}>
+                            {m.rooflinePct.toFixed(2)}%
+                        </text>
+                    ) : (
+                        <text class="value" x={m.x} y={m.y - 21} text-anchor="middle">
+                            {m.rooflinePct.toFixed(2)}
+                        </text>
+                    )}
+                    <text class="name" x={m.x} y={NAMES} text-anchor="middle">
+                        {m.label}
+                    </text>
+                    <text class="rate" x={m.x} y={NAMES + 27} text-anchor="middle">
+                        {gbs(m.gbs)} GB/s
+                    </text>
+                </g>
+            ))
+        }
+        <text class="roof" x={(marks[last]?.x ?? 0) + 30} y={(marks[last]?.y ?? 0) + 52}>
+            of {gbs(rooflineGbs)} GB/s
+        </text>
+    </svg>
+
+    <p class="foot">
+        {card.foot.map((line) => <span>{line}</span>)}
+    </p>
+</Card>
+
+<style>
+    .title {
+        position: absolute;
+        inset: 112px 60px auto;
+        font-size: 56px;
+        font-weight: 300;
+        line-height: 1.06;
+        letter-spacing: -0.03em;
+        text-wrap: wrap;
+    }
+
+    .title span {
+        display: block;
+        color: var(--brass);
+    }
+
+    .climb {
+        position: absolute;
+        top: 262px;
+        left: 60px;
+        overflow: visible;
+    }
+
+    polyline {
+        fill: none;
+        stroke: var(--fg);
+        stroke-width: 5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    circle {
+        fill: var(--fg);
+        stroke: var(--basalt);
+        stroke-width: 3;
+    }
+
+    /* As on the card of Report No. 1: the scores in the serif, what they belong to in mono. */
+    .value {
+        font-family: var(--serif);
+        font-size: 36px;
+        font-weight: 360;
+        letter-spacing: -0.025em;
+        font-variant-numeric: lining-nums tabular-nums;
+        fill: var(--fg);
+    }
+
+    .name {
+        font-family: var(--mono);
+        font-size: 19px;
+        font-weight: 480;
+        fill: var(--fg);
+    }
+
+    .rate,
+    .roof {
+        font-family: var(--mono);
+        font-size: 16px;
+        font-weight: 400;
+        fill: var(--dim);
+    }
+
+    .champion .value {
+        font-size: 68px;
+        font-weight: 340;
+        letter-spacing: -0.035em;
+    }
+
+    .caught polygon {
+        fill: var(--brass);
+    }
+
+    .caught text {
+        font-family: var(--sans);
+        font-size: 20px;
+        font-weight: 450;
+        letter-spacing: 0.006em;
+        fill: var(--brass);
+    }
+
+    .foot {
+        position: absolute;
+        inset: auto 60px 40px;
+        display: flex;
+        gap: 0.85em;
+        font-family: var(--sans);
+        font-size: 22px;
+        font-weight: 450;
+        line-height: 1;
+        letter-spacing: 0.006em;
+        color: var(--dim);
+    }
+
+    .foot span + span::before {
+        margin-right: 0.85em;
+        content: "\00b7";
+    }
+</style>

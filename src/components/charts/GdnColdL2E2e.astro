@@ -1,0 +1,850 @@
+---
+// Fig. 2 of Report No. 2, drawn on the page, in two views of the same kernel. The opening view
+// is the audit: nine live 40-layer rows, each measured change in inter-token latency set against
+// the most that thirty GDN layers can save at that batch size (Amdahl's Law). The rows that show
+// more than the kernel can deliver are in brass, because they are flagged, not counted. The
+// second view is the single-layer physics underneath: evict_first wins on a cold L2 and loses on
+// a warm one.
+import "./chart.css";
+import { gdnE2e, gdnThirtyLayers, gdnVsFla, gdnVsVllm, type E2eRow } from "../../data/kernellab";
+
+const MINUS = "−";
+const signed = (value: number, digits: number) => `${value < 0 ? MINUS : "+"}${Math.abs(value).toFixed(digits)}`;
+const tiny = (value: number) => (value === 0 ? "0.0" : value.toExponential());
+const thirtyAt = (bs: number) => gdnThirtyLayers.find((layers) => layers.bs === bs);
+
+// View one, the change in inter-token latency in ms: faster to the left of zero.
+const E2E = { low: -0.16, high: 0.06 };
+const at = (ms: number) => (Math.max(E2E.low, Math.min(E2E.high, ms)) - E2E.low) / (E2E.high - E2E.low);
+const e2eTicks = [-0.15, -0.1, -0.05, 0, 0.05];
+
+const verdict = (row: E2eRow) => {
+    if (row.classification === "physics_consistent") return row.actualSavedMs > 0 ? "Clean Amdahl match" : "Within noise";
+    if (row.classification === "elevated_jitter") return "Real gain plus run jitter";
+    if (row.classification === "variance_outlier") return "Flagged: single-run variance";
+    return "Flagged: Triton JIT spike";
+};
+
+const e2e = [...new Set(gdnE2e.map((row) => row.bs))].map((bs) => {
+    const thirty = thirtyAt(bs);
+    if (!thirty) throw new Error(`No thirty-layer GDN time is recorded for bs=${bs}.`);
+    const rows = gdnE2e
+        .filter((row) => row.bs === bs)
+        .map((row) => {
+            const delta = -row.actualSavedMs;
+            return {
+                ...row,
+                key: `e2e-${row.bs}-${row.sl}`,
+                context: row.label.split(", ")[1] ?? row.label,
+                delta,
+                from: at(Math.min(delta, 0)),
+                to: at(Math.max(delta, 0)),
+                ceiling: at(-row.predictedSavedMs),
+                off: delta < E2E.low,
+                flagged: row.classification !== "physics_consistent",
+                verdict: verdict(row),
+            };
+        });
+    return { bs, thirty, rows };
+});
+const e2eOpening = "e2e-1-32768";
+
+// View two, the speedup of one layer over its baseline: parity at 1.0x.
+const MICRO = { low: 0.4, high: 1.3 };
+const on = (speedup: number) => (speedup - MICRO.low) / (MICRO.high - MICRO.low);
+const microTicks = [0.5, 0.75, 1, 1.25];
+
+const micro = [
+    {
+        title: "Against stock vLLM 0.35.0rc1 packed decode",
+        note: "H_k=16, H_v=32, K=V=128",
+        rows: gdnVsVllm.map((row) => ({
+            key: `vllm-${row.bs}`,
+            name: `bs=${row.bs}`,
+            eager: { base: row.vllmStockEagerColdUs, champ: row.champEagerColdUs, speedup: row.eagerColdSpeedup },
+            cold: { base: row.vllmStockCgColdUs, champ: row.champCgColdUs, speedup: row.cgColdSpeedup },
+            warm: { base: row.vllmStockCgWarmUs, champ: row.champCgWarmUs, speedup: row.cgWarmSpeedup },
+            errOut: row.maxAbsErrOut,
+            errState: row.maxAbsErrState,
+            config: `BLOCK_V=${row.bestCfg.blockV}, ${row.bestCfg.numWarps} warps`,
+            thirty: thirtyAt(row.bs),
+        })),
+    },
+    {
+        title: "Against fla 0.6.1",
+        note: "fused_recurrent_gated_delta_rule, D=128",
+        rows: gdnVsFla.map((row) => ({
+            key: `fla-${row.h}-${row.bs}`,
+            name: `bs=${row.bs}, H=${row.h}`,
+            eager: { base: row.flaEagerColdUs, champ: row.champEagerColdUs, speedup: row.eagerColdSpeedup },
+            cold: { base: row.flaCgColdUs, champ: row.champCgColdUs, speedup: row.cgColdSpeedup },
+            warm: { base: row.flaCgWarmUs, champ: row.champCgWarmUs, speedup: row.cgWarmSpeedup },
+            errOut: row.maxAbsErrOut,
+            errState: row.maxAbsErrState,
+            config: undefined,
+            thirty: undefined,
+        })),
+    },
+];
+const microOpening = "vllm-1";
+
+// What the caption says, read off the same rows.
+const clean = gdnE2e.filter((row) => row.classification === "physics_consistent" && row.actualSavedMs > 0).map((row) => row.tokSDeltaPct);
+const colds = gdnVsVllm.map((row) => row.cgColdSpeedup);
+const coldest = gdnVsVllm.reduce((worst, row) => (row.cgWarmSpeedup < worst.cgWarmSpeedup ? row : worst));
+// Batch sizes that share a ceiling are named together: "0.061 ms a step at bs=1 and bs=4".
+const shared = new Map<string, number[]>();
+for (const group of e2e) shared.set(group.thirty.savedMs.toFixed(3), [...(shared.get(group.thirty.savedMs.toFixed(3)) ?? []), group.bs]);
+const ceilings = [...shared].map(([ms, sizes]) => `${ms} ms a step at ${sizes.map((bs) => `bs=${bs}`).join(" and ")}`).join(", and ");
+---
+
+<figure class="chart gdn" data-switch="gdn_cold_l2_e2e" data-view="e2e">
+    <div class="sheet">
+        <p class="chart-switch">
+            <span>Showing</span>
+            <button type="button" data-set="view" data-to="e2e" aria-pressed="true">Live 40-layer decode</button>
+            <button type="button" data-set="view" data-to="micro" aria-pressed="false">One layer, cold and warm L2</button>
+        </p>
+
+        <section class="view e2e" data-view-of="e2e" data-readout="gdn_e2e" style={`--zero: ${at(0)}`}>
+            <p class="lede">
+                <b class="chart-title">What the GDN champion moves in live decode</b>
+                <i class="chart-note">change in inter-token latency on Qwen4-35B-A3B-FP8, against what thirty GDN layers can save</i>
+            </p>
+            <div class="line head" aria-hidden="true">
+                <p>context</p>
+                <p>change in inter-token latency</p>
+                <p class="r">measured, ms</p>
+                <p class="r">tok/s</p>
+                <p>audit</p>
+            </div>
+            {
+                e2e.map((group) => (
+                    <div class="group">
+                        <p class="band">
+                            <b class="chart-num">bs={group.bs}</b>
+                            <span>
+                                thirty GDN layers take {group.thirty.stockMs.toFixed(3)} ms stock and {group.thirty.champMs.toFixed(3)} ms with the champion, so{" "}
+                                {group.thirty.savedMs.toFixed(3)} ms is the ceiling
+                            </span>
+                        </p>
+                        <ol class="rows">
+                            {group.rows.map((row) => (
+                                <li
+                                    class:list={["line row", { flagged: row.flagged, off: row.off }]}
+                                    data-option={row.key}
+                                    data-on={row.key === e2eOpening || undefined}
+                                >
+                                    <p class="who">
+                                        <button
+                                            type="button"
+                                            class="chart-num"
+                                            data-option={row.key}
+                                            aria-pressed={row.key === e2eOpening ? "true" : "false"}
+                                        >
+                                            {row.context}
+                                            <span class="sr-only"> at batch size {row.bs},</span>
+                                        </button>
+                                    </p>
+                                    <p class="track" aria-hidden="true">
+                                        <i class="bar" style={`--from: ${row.from}; --to: ${row.to}`} />
+                                        <i class="ceiling" style={`--x: ${row.ceiling}`} />
+                                    </p>
+                                    <p class="delta chart-num">
+                                        {signed(row.delta, 3)}
+                                        <span class="sr-only"> ms measured, ceiling {signed(-row.predictedSavedMs, 3)} ms,</span>
+                                    </p>
+                                    <p class="toks chart-num">{signed(row.tokSDeltaPct, 2)}%</p>
+                                    <p class="verdict">{row.verdict}</p>
+                                </li>
+                            ))}
+                        </ol>
+                    </div>
+                ))
+            }
+            <div class="line axis" aria-hidden="true">
+                <p class="scale chart-num">
+                    {
+                        e2eTicks.map((tick) => (
+                            <span class="tick" style={`--x: ${at(tick)}`}>
+                                <b>{tick === 0 ? "0" : signed(tick, 2)}</b>
+                            </span>
+                        ))
+                    }
+                </p>
+                <p class="unit">ms per decode step, faster to the left</p>
+            </div>
+
+            <div class="foot">
+                <p class="key">
+                    <span>
+                        <i class="swatch" aria-hidden="true"></i>
+                        measured change
+                    </span>
+                    <span>
+                        <i class="rule" aria-hidden="true"></i>
+                        Amdahl ceiling for that batch size
+                    </span>
+                    <span class="sig">
+                        <i class="swatch" aria-hidden="true"></i>
+                        flagged, more than the kernel can deliver
+                    </span>
+                    <span>
+                        <i class="swatch cut" aria-hidden="true"></i>
+                        runs off the scale
+                    </span>
+                    <span class="chart-hint">
+                        <span class="mouse">Point at</span>
+                        <span class="touch">Tap</span> a row for its run.
+                    </span>
+                </p>
+                <div class="chart-readout">
+                    {
+                        e2e.flatMap((group) =>
+                            group.rows.map((row) => (
+                                <div class="chart-pane" data-pane={row.key} data-off={row.key !== e2eOpening || undefined}>
+                                    <p class="chart-at">
+                                        <b class="chart-num">{row.label}</b>
+                                        <span class:list={{ sig: row.flagged }}>{row.verdict}</span>
+                                    </p>
+                                    <dl>
+                                        <div>
+                                            <dt>Stock vLLM ITL</dt>
+                                            <dd>{row.baselineItlMs.toFixed(3)} ms</dd>
+                                        </div>
+                                        <div>
+                                            <dt>GDN champion ITL</dt>
+                                            <dd>{row.candidateItlMs.toFixed(3)} ms</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Measured change</dt>
+                                            <dd class:list={{ sig: row.flagged }}>{signed(row.delta, 3)} ms</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Amdahl ceiling</dt>
+                                            <dd>{signed(-row.predictedSavedMs, 3)} ms</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Aggregate tok/s</dt>
+                                            <dd>
+                                                {row.baselineAggTokS.toFixed(2)} <span>to</span> {row.candidateAggTokS.toFixed(2)}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt>tok/s change</dt>
+                                            <dd class:list={{ sig: row.flagged }}>{signed(row.tokSDeltaPct, 2)}%</dd>
+                                        </div>
+                                    </dl>
+                                    {row.flagged && <p class="why">{row.note}</p>}
+                                </div>
+                            )),
+                        )
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="view micro" data-view-of="micro" data-readout="gdn_micro" style={`--one: ${on(1)}`}>
+            <p class="lede">
+                <b class="chart-title">One GDN layer, cold L2 against warm</b>
+                <i class="chart-note">speedup of the champion over its baseline under CUDA Graphs</i>
+            </p>
+            <div class="line head" aria-hidden="true">
+                <p>shape</p>
+                <p>speedup, parity at 1.0x</p>
+                <p class="r">cold L2</p>
+                <p class="r">warm L2</p>
+                <p class="r">cold L2 time, us</p>
+            </div>
+            {
+                micro.map((group) => (
+                    <div class="group">
+                        <p class="band">
+                            <b>{group.title}</b>
+                            <span class="chart-num">{group.note}</span>
+                        </p>
+                        <ol class="rows">
+                            {group.rows.map((row) => (
+                                <li
+                                    class:list={["line row", { under: row.warm.speedup < 1 }]}
+                                    data-option={row.key}
+                                    data-on={row.key === microOpening || undefined}
+                                >
+                                    <p class="who">
+                                        <button
+                                            type="button"
+                                            class="chart-num"
+                                            data-option={row.key}
+                                            aria-pressed={row.key === microOpening ? "true" : "false"}
+                                        >
+                                            {row.name}
+                                        </button>
+                                    </p>
+                                    <p class="track" aria-hidden="true">
+                                        <i
+                                            class="link"
+                                            style={`--from: ${Math.min(on(row.cold.speedup), on(row.warm.speedup))}; --to: ${Math.max(on(row.cold.speedup), on(row.warm.speedup))}`}
+                                        />
+                                        <i class="dot warm" style={`--x: ${on(row.warm.speedup)}`} />
+                                        <i class="dot cold" style={`--x: ${on(row.cold.speedup)}`} />
+                                    </p>
+                                    <p class="num cold chart-num">
+                                        <i class="dot cold" aria-hidden="true" />
+                                        {row.cold.speedup.toFixed(3)}x<span class="sr-only"> on a cold L2,</span>
+                                    </p>
+                                    <p class="num warm chart-num">
+                                        <i class="dot warm" aria-hidden="true" />
+                                        {row.warm.speedup.toFixed(3)}x<span class="sr-only"> on a warm L2</span>
+                                    </p>
+                                    <p class="times chart-num">
+                                        {row.cold.base.toFixed(2)} <span>to</span> {row.cold.champ.toFixed(2)}
+                                    </p>
+                                </li>
+                            ))}
+                        </ol>
+                    </div>
+                ))
+            }
+            <div class="line axis" aria-hidden="true">
+                <p class="scale chart-num">
+                    {
+                        microTicks.map((tick) => (
+                            <span class="tick" style={`--x: ${on(tick)}`}>
+                                <b>{tick.toFixed(2)}x</b>
+                            </span>
+                        ))
+                    }
+                </p>
+                <p class="unit">champion over baseline, faster to the right</p>
+            </div>
+
+            <div class="foot">
+                <p class="key">
+                    <span>
+                        <i class="dot cold" aria-hidden="true"></i>
+                        cold L2: 256 MiB flushed between replays, as in 40-layer serving
+                    </span>
+                    <span>
+                        <i class="dot warm" aria-hidden="true"></i>
+                        warm L2: one layer looped, its state still resident
+                    </span>
+                    <span class="sig">
+                        <i class="dot warm" aria-hidden="true"></i>
+                        below parity
+                    </span>
+                    <span class="chart-hint">
+                        <span class="mouse">Point at</span>
+                        <span class="touch">Tap</span> a row for its timings.
+                    </span>
+                </p>
+                <div class="chart-readout">
+                    {
+                        micro.flatMap((group) =>
+                            group.rows.map((row) => (
+                                <div class="chart-pane" data-pane={row.key} data-off={row.key !== microOpening || undefined}>
+                                    <p class="chart-at">
+                                        <b class="chart-num">{row.name}</b>
+                                        <span>{group.title.charAt(0).toLowerCase() + group.title.slice(1)}, baseline to champion in us</span>
+                                    </p>
+                                    <dl>
+                                        <div>
+                                            <dt>Cold L2, eager</dt>
+                                            <dd>
+                                                {row.eager.speedup.toFixed(3)}x
+                                                <span>
+                                                    {row.eager.base.toFixed(2)} to {row.eager.champ.toFixed(2)}
+                                                </span>
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt>Cold L2, CUDA Graph</dt>
+                                            <dd>
+                                                {row.cold.speedup.toFixed(3)}x
+                                                <span>
+                                                    {row.cold.base.toFixed(2)} to {row.cold.champ.toFixed(2)}
+                                                </span>
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt>Warm L2, CUDA Graph</dt>
+                                            <dd class:list={{ sig: row.warm.speedup < 1 }}>
+                                                {row.warm.speedup.toFixed(3)}x
+                                                <span>
+                                                    {row.warm.base.toFixed(2)} to {row.warm.champ.toFixed(2)}
+                                                </span>
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt>Max abs error</dt>
+                                            <dd>
+                                                {tiny(row.errOut)}
+                                                <span>output, state {tiny(row.errState)}</span>
+                                            </dd>
+                                        </div>
+                                        {row.thirty && (
+                                            <div>
+                                                <dt>Thirty layers, cold</dt>
+                                                <dd>
+                                                    {row.thirty.savedMs.toFixed(3)} ms saved
+                                                    <span>
+                                                        {row.thirty.stockMs.toFixed(3)} to {row.thirty.champMs.toFixed(3)} ms
+                                                    </span>
+                                                </dd>
+                                            </div>
+                                        )}
+                                        {row.config && (
+                                            <div>
+                                                <dt>Launch config</dt>
+                                                <dd>{row.config}</dd>
+                                            </div>
+                                        )}
+                                    </dl>
+                                </div>
+                            )),
+                        )
+                    }
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. 2</b>The GDN champion inside live 40-layer decode of Qwen4-35B-A3B-FP8. Thirty GDN layers can save at most {ceilings}, and the clean
+        rows land near that ceiling: {signed(Math.min(...clean), 2)}% to {signed(Math.max(...clean), 2)}% tokens per second. Three rows show more than the kernel
+        can deliver and are flagged in brass, not counted: run jitter at bs=1 8K, single-run variance at bs=16 8K, and a one-time Triton JIT compile at bs=16
+        32K. The second view is the single-layer physics behind it: evict_first wins on a cold L2 ({Math.min(...colds).toFixed(3)}x to {
+            Math.max(...colds).toFixed(3)
+        }x against stock vLLM) and loses on a warm one ({coldest.cgWarmSpeedup.toFixed(3)}x at bs={coldest.bs}).
+    </figcaption>
+</figure>
+
+<script>
+    import "./readout";
+    import "./controls";
+</script>
+
+<style>
+    /* The figure steps outside the reading column, as the wide tables around it do. */
+    .gdn {
+        --who: 6.5rem;
+        width: min(100vw - 2 * var(--gutter), 60rem);
+        margin: 2.4rem 0 2.6rem 50%;
+        transform: translateX(-50%);
+    }
+
+    /* Both views stand in the same cell, so that switching between them never moves the report below. */
+    .sheet {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .chart-switch {
+        padding-block: 1.1rem 0.2rem;
+    }
+
+    .view {
+        grid-area: 2 / 1;
+        min-width: 0;
+    }
+
+    .gdn[data-view="e2e"] [data-view-of="micro"],
+    .gdn[data-view="micro"] [data-view-of="e2e"] {
+        visibility: hidden;
+    }
+
+    .lede {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+        padding-block: 0.9rem;
+    }
+
+    .line {
+        display: grid;
+        grid-template-columns: var(--who) minmax(0, 1fr) 5.2rem 4.4rem 12.5rem;
+        column-gap: 1.25rem;
+        align-items: center;
+    }
+
+    .micro .line {
+        grid-template-columns: var(--who) minmax(0, 1fr) 5.4rem 5.4rem 8.5rem;
+    }
+
+    .head {
+        align-items: end;
+        padding-block: 0.6rem;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+        border-top: 1px solid var(--line-strong);
+        border-bottom: 1px solid var(--line);
+    }
+
+    .r,
+    .delta,
+    .toks,
+    .num,
+    .times {
+        text-align: right;
+    }
+
+    .group + .group {
+        border-top: 1px solid var(--line);
+    }
+
+    .band {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.9rem;
+        padding-block: 0.8rem 0.3rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .band b {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: var(--fg);
+    }
+
+    .rows {
+        margin: 0;
+        padding: 0 0 0.45rem;
+        list-style: none;
+    }
+
+    .row {
+        min-height: 2.2rem;
+        margin: 0;
+    }
+
+    .row[data-on] {
+        background: var(--live-wash);
+    }
+
+    .who button {
+        display: block;
+        width: 100%;
+        margin: 0;
+        padding: 0.45rem 0;
+        font-size: 0.8125rem;
+        line-height: 1.25;
+        text-align: left;
+        white-space: nowrap;
+        color: var(--fg);
+        background: none;
+        border: 0;
+        border-radius: 0;
+        cursor: pointer;
+    }
+
+    .track {
+        position: relative;
+        align-self: stretch;
+        min-height: 2.2rem;
+    }
+
+    /* Zero in the audit, parity in the physics: the line every row is read against. */
+    .track::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        left: calc(var(--zero, var(--one)) * 100%);
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .bar {
+        position: absolute;
+        top: 50%;
+        left: calc(var(--from) * 100%);
+        width: calc((var(--to) - var(--from)) * 100%);
+        height: 0.75rem;
+        background: var(--held);
+        transform: translateY(-50%);
+    }
+
+    .flagged .bar {
+        background: var(--sig);
+    }
+
+    /* A bar longer than the scale is cut, and its number says how long it is. */
+    .off .bar::before,
+    .swatch.cut::before {
+        content: "";
+        position: absolute;
+        inset-block: -2px;
+        left: 0.55rem;
+        width: 0.28rem;
+        background: var(--bg);
+        transform: skewX(-24deg);
+    }
+
+    .ceiling {
+        position: absolute;
+        inset-block: 0;
+        left: calc(var(--x) * 100%);
+        border-left: 1px dashed var(--fg);
+    }
+
+    .delta,
+    .num {
+        font-size: 0.8125rem;
+    }
+
+    .toks,
+    .times {
+        font-size: 0.75rem;
+        color: var(--dim);
+    }
+
+    .times span {
+        font-family: var(--sans);
+        font-size: 0.6875rem;
+    }
+
+    .verdict {
+        font-size: 0.75rem;
+        line-height: 1.3;
+        color: var(--dim);
+    }
+
+    .flagged .delta,
+    .flagged .toks,
+    .flagged .verdict,
+    .sig {
+        color: var(--sig);
+    }
+
+    .link {
+        position: absolute;
+        top: 50%;
+        left: calc(var(--from) * 100%);
+        width: calc((var(--to) - var(--from)) * 100%);
+        border-top: 1px solid var(--held);
+    }
+
+    .dot {
+        display: inline-block;
+        flex: none;
+        width: 0.625rem;
+        height: 0.625rem;
+        border-radius: 50%;
+    }
+
+    .track .dot {
+        position: absolute;
+        top: 50%;
+        left: calc(var(--x) * 100%);
+        transform: translate(-50%, -50%);
+    }
+
+    .dot.cold {
+        background: var(--fg);
+    }
+
+    .dot.warm {
+        background: var(--bg);
+        border: 1.5px solid var(--held);
+    }
+
+    .under .dot.warm,
+    .sig .dot.warm {
+        border-color: var(--sig);
+    }
+
+    .num .dot {
+        width: 0.4375rem;
+        height: 0.4375rem;
+        margin-right: 0.4rem;
+        vertical-align: 0.04em;
+    }
+
+    .num.warm {
+        color: var(--dim);
+    }
+
+    .under .num.warm {
+        color: var(--sig);
+    }
+
+    .axis {
+        align-items: start;
+        font-size: 0.6875rem;
+        color: var(--dim);
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .scale {
+        position: relative;
+        grid-column: 2;
+        height: 1.9rem;
+    }
+
+    .tick {
+        position: absolute;
+        top: 0;
+        left: calc(var(--x) * 100%);
+        height: 5px;
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .tick b {
+        position: absolute;
+        top: 0.6rem;
+        left: 0;
+        font-weight: 400;
+        line-height: 1;
+        white-space: nowrap;
+        transform: translateX(-50%);
+    }
+
+    .unit {
+        grid-column: 3 / -1;
+        padding-top: 0.5rem;
+        text-align: right;
+    }
+
+    .foot {
+        padding-block: 0.9rem 1.3rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 1.6rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .key > span:not(.chart-hint) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .key .swatch {
+        position: relative;
+        width: 1.4rem;
+        height: 0.6rem;
+        background: var(--held);
+    }
+
+    .key .sig .swatch {
+        background: var(--sig);
+    }
+
+    .key .rule {
+        height: 0.9rem;
+        border-left: 1px dashed var(--fg);
+    }
+
+    .key .chart-hint {
+        margin-left: auto;
+    }
+
+    .chart-readout {
+        margin-top: 1rem;
+    }
+
+    .chart-pane dl {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.5rem 1rem;
+        margin-top: 0.7rem;
+    }
+
+    .chart-pane dd span {
+        font-family: var(--sans);
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .micro .chart-pane dd span {
+        display: block;
+        font-family: var(--mono);
+    }
+
+    .why {
+        max-width: 44rem;
+        margin-top: 0.7rem;
+        font-size: 0.75rem;
+        color: var(--dim);
+    }
+
+    /* Narrower than its columns, a row stands on two lines: its numbers, then its track. */
+    @media (max-width: 52rem) {
+        .line,
+        .micro .line {
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            column-gap: 0.9rem;
+        }
+
+        .head,
+        .toks,
+        .times,
+        .chart-switch > span {
+            display: none;
+        }
+
+        .chart-switch {
+            column-gap: 1.1rem;
+        }
+
+        .head + .group {
+            border-top: 1px solid var(--line-strong);
+        }
+
+        .row {
+            padding-top: 0.15rem;
+        }
+
+        .who {
+            grid-area: 1 / 1;
+        }
+
+        .verdict {
+            grid-area: 1 / 2;
+        }
+
+        .delta {
+            grid-area: 1 / 3;
+        }
+
+        .num.cold {
+            grid-area: 1 / 2;
+        }
+
+        .num.warm {
+            grid-area: 1 / 3;
+        }
+
+        .track {
+            grid-area: 2 / 1 / 3 / -1;
+            min-height: 1.5rem;
+        }
+
+        .scale,
+        .unit {
+            grid-column: 1 / -1;
+        }
+
+        .unit {
+            padding-block: 0 0.7rem;
+            text-align: left;
+        }
+
+        .key .chart-hint {
+            margin-left: 0;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>

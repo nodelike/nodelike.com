@@ -1,0 +1,180 @@
+---
+// Report No. 2 at the size of a thumbnail, for its row on /research: the KV4 search alone, its
+// milestones climbing to the champion, and under the line the three kernels that passed fuzzing
+// and racecheck then caught, in brass.
+import "./chart.css";
+import { kv4Milestones, rooflineGbs, tracks } from "../../data/kernellab";
+
+const hundredth = (value: number) => Math.round(value * 100) / 100;
+const generationOf = (id: string) => tracks.kv4.find((c) => c.candidateId === id)?.generation ?? 0;
+
+const top = Math.max(...kv4Milestones.map((mark) => mark.rooflinePct));
+const marks = kv4Milestones.map((mark, i) => ({
+    ...mark,
+    x: generationOf(mark.candidateId),
+    y: hundredth(top - mark.rooflinePct),
+    // The first pass, the champion, and the one step that crossed the reference get a numeral.
+    named: i === 0 || mark.highlight || mark.rooflinePct - (kv4Milestones[i - 1]?.rooflinePct ?? 0) > 40,
+}));
+const generations = Math.max(...tracks.kv4.map((c) => c.generation)) + 1;
+const caught = tracks.kv4.flatMap((c) => (c.sanitizerFailure ? [{ x: c.generation, errors: c.sanitizerFailure.errorCount, tool: c.sanitizerFailure.tool }] : []));
+---
+
+<div class="chart thumb" style={`--span: ${top}; --n: ${generations}`}>
+    <p class="chart-title">KV4 held-out roofline, percent of {rooflineGbs.toLocaleString("en-US", { minimumFractionDigits: 2 })} GB/s</p>
+    <div class="draw">
+        <svg viewBox={`0 0 ${generations} ${top}`} preserveAspectRatio="none" aria-hidden="true">
+            {marks.slice(1).map((mark, i) => <line x1={marks[i].x + 0.5} y1={marks[i].y} x2={mark.x + 0.5} y2={mark.y} />)}
+        </svg>
+        {
+            marks.map((mark) => (
+                <span class:list={["pt", { champion: mark.highlight }]} style={`--x: ${mark.x}; --y: ${mark.y}`}>
+                    <i class="dot" aria-hidden="true" />
+                    <span class:list={["val chart-num", { "sr-only": !mark.named }]}>
+                        <span class="sr-only">{mark.label}, </span>
+                        {mark.rooflinePct.toFixed(2)}
+                    </span>
+                </span>
+            ))
+        }
+    </div>
+    <p class="caught chart-num">
+        {
+            caught.map((mark) => (
+                <span style={`--x: ${mark.x}`}>
+                    <i aria-hidden="true" />
+                    <span class="sr-only">
+                        generation {mark.x}, {mark.tool} errors:{" "}
+                    </span>
+                    {mark.errors}
+                </span>
+            ))
+        }
+    </p>
+    <p class="axis chart-num" aria-hidden="true">
+        {Array.from({ length: generations }, (_, g) => <span>{g}</span>)}
+    </p>
+    <p class="unit">generation, racecheck catches in brass</p>
+</div>
+
+<style>
+    .thumb {
+        --pp: 0.8px;
+        padding-block: 0.9rem 1rem;
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .chart-title {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    .draw {
+        position: relative;
+        height: calc(var(--span) * var(--pp));
+        margin-block: 2rem 0;
+    }
+
+    svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+    }
+
+    line {
+        stroke: var(--fg);
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        vector-effect: non-scaling-stroke;
+    }
+
+    .pt {
+        position: absolute;
+        top: calc(var(--y) * var(--pp));
+        left: calc((var(--x) + 0.5) * 100% / var(--n));
+    }
+
+    .dot {
+        position: absolute;
+        top: -3.5px;
+        left: -3.5px;
+        width: 7px;
+        height: 7px;
+        background: var(--bg);
+        border: 1.25px solid var(--fg);
+        border-radius: 50%;
+    }
+
+    .champion .dot {
+        top: -4px;
+        left: -4px;
+        width: 8px;
+        height: 8px;
+        background: var(--fg);
+    }
+
+    .val:not(.sr-only) {
+        position: absolute;
+        bottom: 8px;
+        left: 0;
+        font-size: 0.6875rem;
+        line-height: 1;
+        transform: translateX(-50%);
+    }
+
+    /* The champion's numeral ends over its point, so it never runs off the edge of the row. */
+    .champion .val {
+        left: 5px;
+        font-weight: 600;
+        transform: translateX(-100%);
+    }
+
+    /* Under the baseline: what the sanitizer caught, at the generation it caught it. */
+    .caught {
+        position: relative;
+        height: 1.9rem;
+        font-size: 0.625rem;
+        font-weight: 600;
+        line-height: 1;
+        color: var(--sig);
+        border-top: 1px solid var(--line);
+    }
+
+    .caught span:not(.sr-only) {
+        position: absolute;
+        top: 0.5rem;
+        left: calc((var(--x) + 0.5) * 100% / var(--n));
+        display: grid;
+        justify-items: center;
+        gap: 0.3rem;
+        transform: translateX(-50%);
+    }
+
+    .caught i {
+        width: 6px;
+        height: 6px;
+        background: var(--sig);
+        transform: rotate(45deg);
+    }
+
+    .axis {
+        display: grid;
+        grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+        padding-top: 0.5rem;
+        font-size: 0.625rem;
+        text-align: center;
+        color: var(--dim);
+        border-top: 1px solid var(--line);
+    }
+
+    .unit {
+        margin-top: 0.3rem;
+        font-size: 0.625rem;
+        text-align: center;
+        color: var(--dim);
+    }
+</style>
