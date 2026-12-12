@@ -1,6 +1,15 @@
 {
-    "checkedAt": "2026-12-11",
+    "checkedAt": "2026-12-12",
     "prs": [
+        {
+            "repo": "turboderp-org/exllamav3",
+            "number": 739,
+            "engine": "ExLlamaV3",
+            "kind": "Fix",
+            "title": "CPU MoE: shut down and skip idle component workers on unload/load",
+            "proof": "14 new nogpu tests fail on dev, all pass on fix; 39 passed across four test files",
+            "status": "merged"
+        },
         {
             "repo": "turboderp-org/exllamav3",
             "number": 722,
@@ -36,15 +45,6 @@
             "title": "DFlash2 speculative decoding on looped targets (Inkling 2 Mini) plus selector_softcap_mode",
             "proof": "1.62x decode at c1 (50.04 to 80.94 tok/s) on L4; 61/61 CUDA tests",
             "status": "merged"
-        },
-        {
-            "repo": "turboderp-org/exllamav3",
-            "number": 739,
-            "engine": "ExLlamaV3",
-            "kind": "Fix",
-            "title": "CPU MoE: shut down and skip idle component workers on unload/load",
-            "proof": "",
-            "status": "open"
         },
         {
             "repo": "vllm-project/vllm",

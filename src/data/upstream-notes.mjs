@@ -51,6 +51,11 @@ export const UPSTREAM_NOTES = {
         title: "NanbeigeForCausalLM looped transformer and looped DFlash2 support",
         proof: "3.19x decode at c1 (16.89 to 53.95 tok/s); 768/768 greedy-exact at c3 on L4",
     },
+    "turboderp-org/exllamav3#739": {
+        kind: "Fix",
+        title: "CPU MoE: shut down and skip idle component workers on unload/load",
+        proof: "14 new nogpu tests fail on dev, all pass on fix; 39 passed across four test files",
+    },
     "sybil-solutions/local-ai-registry#685": {
         kind: "Recipe",
         title: "apple-m5-32gb: Qwen4-35B-A3B oQ3e-mtp at 128K on oMLX 0.8.6rc1",

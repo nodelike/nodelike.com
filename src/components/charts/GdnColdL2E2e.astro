@@ -1,5 +1,5 @@
 ---
-// Fig. 5 of Report No. 2, drawn on the page, in two views of the same kernel. The opening view
+// Fig. 8 of Report No. 2, drawn on the page, in two views of the same kernel. The opening view
 // is the audit: nine live 40-layer rows, each measured change in inter-token latency set against
 // the most that thirty GDN layers can save at that batch size (Amdahl's Law). The rows that show
 // more than the kernel can deliver are in brass, because they are flagged, not counted. The
@@ -409,7 +409,7 @@ const ceilings = [...shared].map(([ms, sizes]) => `${ms} ms a step at ${sizes.ma
     </div>
 
     <figcaption class="caption">
-        <b>Fig. 5</b>The GDN champion inside live 40-layer decode of Qwen4-35B-A3B-FP8. Thirty GDN layers can save at most {ceilings}, and the clean
+        <b>Fig. 8</b>The GDN champion inside live 40-layer decode of Qwen4-35B-A3B-FP8. Thirty GDN layers can save at most {ceilings}, and the clean
         rows land near that ceiling: {signed(Math.min(...clean), 2)}% to {signed(Math.max(...clean), 2)}% tokens per second. Three rows show more than the kernel
         can deliver and are flagged in brass, not counted: run jitter at bs=1 8K, single-run variance at bs=16 8K, and a one-time Triton JIT compile at bs=16
         32K. The second view is the single-layer physics behind it: evict_first wins on a cold L2 ({Math.min(...colds).toFixed(3)}x to {

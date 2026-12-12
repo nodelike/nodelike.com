@@ -1,5 +1,5 @@
 ---
-// Fig. 1 of Report No. 2, drawn on the page: Campaign 01, every one of its 55 candidates in the
+// Fig. 1 of Report No. 2, drawn on the page: Phase 1, every one of its 55 candidates in the
 // order it was evaluated, one target at a time. A kernel that passed all five gates stands at its
 // best held-out speed as a share of the GDDR7 roofline, and the line is the best timed so far.
 // A rejected kernel was never timed, so it sits under the plot: grey where Gate 2 fuzzing threw
@@ -136,7 +136,7 @@ const opening = views[0];
     <div class="sheet">
         <div class="top">
             <p class="title">
-                <b class="chart-title">Campaign 01 on Blackwell sm_120</b>
+                <b class="chart-title">Phase 1 on Blackwell sm_120</b>
                 <i class="chart-note">best held-out speed, as a share of the GDDR7 roofline</i>
             </p>
             <p class="chart-switch" role="group" aria-label="Kernel target">
@@ -300,7 +300,7 @@ const opening = views[0];
     </div>
 
     <figcaption class="caption">
-        <b>Fig. 1</b>Campaign 01, the closed-loop search on one RTX PRO 6000 Blackwell (sm_120): all {campaign.totalCandidatesEvaluated} candidates, {
+        <b>Fig. 1</b>Phase 1, the closed-loop search on one RTX PRO 6000 Blackwell (sm_120): all {campaign.totalCandidatesEvaluated} candidates, {
             views.map((view) => `${view.candidates.length} for ${view.target.name}`).join(" and ")
         }. The {campaign.totalAllGatesPassed} that passed all five gates climb toward the {fixed(rooflineGbs, 2)} GB/s GDDR7 streaming roofline. Gate 2 fuzzing
         rejected {campaign.totalGate2FuzzCatches}, and four-tool compute-sanitizer caught {campaign.totalSanitizerCatches} more that had passed it, marked in

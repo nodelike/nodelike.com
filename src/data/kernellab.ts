@@ -10,7 +10,7 @@
 /** The empirical GDDR7 streaming roofline of the RTX PRO 6000 Blackwell, in GB/s. Every "% of roofline" is of this. */
 export const rooflineGbs = 1454.34;
 
-/** Campaign 01, both targets together. */
+/** Phase 1, both targets together. */
 export const campaign = { totalCandidatesEvaluated: 55, totalAllGatesPassed: 39, totalSanitizerCatches: 5, totalGate2FuzzCatches: 11 };
 
 /** kv4 is the kv4_paged_decode_sm120 target, gdn is gdn_recurrent_sm120. */
@@ -48,7 +48,7 @@ export interface Candidate {
     hypothesis: string;
 }
 
-/** Section 3 to 5: all 55 candidates of Campaign 01, in the order they were evaluated. */
+/** Section 3 to 5: all 55 candidates of Phase 1, in the order they were evaluated. */
 export const tracks: Record<TrackId, Candidate[]> = {
     kv4: [
         {

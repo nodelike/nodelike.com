@@ -1,0 +1,943 @@
+---
+// Fig. 6 of Report No. 2, drawn on the page: the NVIDIA L4 (Ada Lovelace, sm_89) before and after
+// one instruction. Above, four speedups, each with two lanes: before, where the E2M1 decode table
+// lived on the stack and spilled, and after, where prmt.b32 keeps it in registers. A dot is the
+// geomean, the whisker runs from the slowest shape to the fastest, on a log scale against the
+// 1.0x line. Brass marks what was slower than its baseline, and the one kernel that does not run
+// here at all. Below, what ptxas made of the 90 kernel instantiations: one cell to a kernel, so
+// the stack frames and the register spills can be counted.
+import "./chart.css";
+import { sm89, type PtxasAudit } from "../../data/kernellab-c02";
+
+const SCALE = { low: 0.1, high: 250, ticks: [0.1, 1, 10, 100] };
+const at = (value: number) => Math.round((Math.log(value / SCALE.low) / Math.log(SCALE.high / SCALE.low)) * 10000) / 100;
+
+const times = (value: number, places = 4) => `${value.toFixed(places)}x`;
+const whole = (value: number) => value.toLocaleString("en-US");
+const breakable = (shape: string) => shape.replaceAll("_", "_<wbr>");
+
+// "Dense Cold vs Unfused NVFP4 Triton (24 shapes)": the comparison, and the shapes it was measured on.
+const pairs = sm89.pairs.map((pair, i) => {
+    const [, name, count] = pair.metric.match(/^(.*) \((.*)\)$/) ?? [null, pair.metric, ""];
+    const lanes = [
+        { id: "before", label: "Before (stack LUT)", geomean: pair.before, min: pair.beforeMin, max: pair.beforeMax, reg: pair.beforeReg },
+        { id: "after", label: "After (prmt.b32)", geomean: pair.after, min: pair.afterMin, max: pair.afterMax, reg: pair.afterReg },
+    ].map((each) => ({ ...each, under: !each.reg.startsWith("0/") }));
+    return { ...pair, key: `pair-${i}`, name, count, lanes };
+});
+const opening = pairs[0].key;
+const absent = "flashinfer";
+
+// The 90 kernel instantiations of one target, as two rows of cells.
+const COLS = 45;
+const total = sm89.ptxas.totalKernels;
+const cells = Array.from({ length: total }, (_, i) => ({ x: i % COLS, y: Math.floor(i / COLS) }));
+const rows = Math.ceil(total / COLS);
+
+const bytes = (audit: PtxasAudit) => ({
+    stack: audit.maxStackBytes === undefined ? "" : `frames up to ${audit.maxStackBytes} B`,
+    spill: audit.maxSpillStoreBytes === undefined ? "" : `up to ${audit.maxSpillStoreBytes} B stored, ${audit.maxSpillLoadBytes} B loaded`,
+});
+const targets = [
+    { id: "before", name: sm89.hardware.name, arch: sm89.hardware.arch, state: "Before (stack LUT)", broke: true, audit: sm89.ptxas.l4Before },
+    { id: "after", name: sm89.hardware.name, arch: sm89.hardware.arch, state: "After (prmt.b32)", broke: false, audit: sm89.ptxas.l4After },
+    { id: "blackwell", name: "Blackwell", arch: "sm_120f", state: "Native hardware unpack", broke: false, audit: sm89.ptxas.blackwellSm120f },
+].map((target) => ({ ...target, ...bytes(target.audit) }));
+
+const after = sm89.ptxas.l4After;
+const blackwell = sm89.ptxas.blackwellSm120f;
+const xqa = sm89.flashinferXqa;
+---
+
+<figure class="chart sm89" data-readout="c02_sm89" style={`--parity: ${at(1)}`}>
+    <div class="sheet">
+        <div class="top">
+            <p class="title">
+                <b class="chart-title">{sm89.hardware.name} ({sm89.hardware.arch}), before and after one prmt.b32 instruction</b>
+                <i class="chart-note">speedup of the fused kernel, stack LUT vs prmt.b32, log scale</i>
+            </p>
+        </div>
+
+        <div class="line head" aria-hidden="true">
+            <p>speedup</p>
+            <p>build</p>
+            <p class="over">
+                <span class="ref">1.0x, level</span>
+            </p>
+            <p class="r">geomean</p>
+            <p class="r h-range">slowest to fastest shape</p>
+            <p class="r">under 1.0x</p>
+            <p class="r">prmt.b32 gain</p>
+        </div>
+
+        {
+            pairs.map((pair) => (
+                <div class="group" data-option={pair.key} data-on={pair.key === opening || undefined}>
+                    <p class="name">
+                        <button type="button" data-option={pair.key} aria-pressed={pair.key === opening ? "true" : "false"}>
+                            {pair.name}
+                        </button>
+                        <span>{pair.count}</span>
+                    </p>
+                    <ol class="rows">
+                        {pair.lanes.map((each) => (
+                            <li class:list={["line row", each.id, { under: each.under }]}>
+                                <p class="who">{each.label}</p>
+                                <p class="plot" aria-hidden="true">
+                                    <i class="whisker" style={`--from: ${at(each.min)}; --to: ${at(each.max)}`} />
+                                    <i class="dot" style={`--at: ${at(each.geomean)}`} />
+                                </p>
+                                <p class="geo chart-num">
+                                    {times(each.geomean)}
+                                    <span class="sr-only"> geomean,</span>
+                                </p>
+                                <p class="range chart-num">
+                                    {each.min.toFixed(4)} <span>to</span> {each.max.toFixed(4)}
+                                </p>
+                                <p class="reg chart-num">
+                                    {each.reg}
+                                    <span class="sr-only"> shapes under 1.0x</span>
+                                </p>
+                                <p class="gain chart-num">
+                                    {each.id === "after" && (
+                                        <>
+                                            {times(pair.improvementFactor, 2)}
+                                            <span class="sr-only"> over stack LUT</span>
+                                        </>
+                                    )}
+                                </p>
+                            </li>
+                        ))}
+                    </ol>
+                </div>
+            ))
+        }
+
+        <div class="group refused" data-option={absent}>
+            <p class="name">
+                <button type="button" data-option={absent} aria-pressed="false">
+                    FlashInfer {xqa.version} XQA NVFP4
+                </button>
+                <span>the same card</span>
+            </p>
+            <div class="line row">
+                <p class="who chart-num">{xqa.status}</p>
+                <p class="error chart-num">{xqa.exactError}</p>
+                <p class="reg chart-num">
+                    {xqa.shapesFailed}
+                    <span class="sr-only"> dense shapes refused</span>
+                </p>
+                <p class="gain">refused</p>
+            </div>
+        </div>
+
+        <div class="line axis" aria-hidden="true">
+            <p class="scale chart-num">
+                {
+                    SCALE.ticks.map((tick, i) => (
+                        <span class:list={["tick", { one: tick === 1, first: i === 0 }]} style={`--at: ${at(tick)}`}>
+                            <b>{tick}x</b>
+                        </span>
+                    ))
+                }
+            </p>
+        </div>
+
+        <div class="foot">
+            <p class="key">
+                <span>
+                    <i class="k-dot" aria-hidden="true"></i>
+                    geomean
+                </span>
+                <span>
+                    <i class="k-whisker" aria-hidden="true"></i>
+                    slowest shape to fastest
+                </span>
+                <span class="slow">
+                    <i class="k-dot" aria-hidden="true"></i>
+                    slower than the baseline, or refused
+                </span>
+                <span class="chart-hint">
+                    <span class="mouse">Point at</span>
+                    <span class="touch">Tap</span> a speedup for both builds.
+                </span>
+            </p>
+            <div class="chart-readout">
+                {
+                    pairs.map((pair) => (
+                        <div class="chart-pane" data-pane={pair.key} data-off={pair.key !== opening || undefined}>
+                            <p class="chart-at">
+                                <b>{pair.name}</b>
+                                <span>
+                                    {pair.count} on the {sm89.hardware.name}, prmt.b32 is {times(pair.improvementFactor, 2)} the stack-LUT geomean
+                                </span>
+                            </p>
+                            <dl>
+                                {pair.lanes.map((each) => (
+                                    <div>
+                                        <dt>{each.label}</dt>
+                                        <dd>
+                                            <span class:list={{ slow: each.under }}>{times(each.geomean)}</span>
+                                            <span class="sub">
+                                                {each.min.toFixed(4)} to {each.max.toFixed(4)}, {each.reg} under 1.0x
+                                            </span>
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </div>
+                    ))
+                }
+                <div class="chart-pane" data-pane={absent} data-off>
+                    <p class="chart-at">
+                        <b>FlashInfer {xqa.version} XQA NVFP4</b>
+                        <span>
+                            on the {sm89.hardware.name} ({sm89.hardware.arch})
+                        </span>
+                    </p>
+                    <dl>
+                        <div>
+                            <dt>Status</dt>
+                            <dd>
+                                <span class="slow">{xqa.status}</span>
+                                <span class="sub">{xqa.shapesFailed} dense shapes refused</span>
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Raised on every shape</dt>
+                            <dd class="raised">{xqa.exactError}</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <section class="ptxas">
+            <p class="title">
+                <b class="chart-title">What ptxas compiled, {total} kernel instantiations to a target</b>
+                <i class="chart-note">one cell to a kernel</i>
+            </p>
+
+            {
+                targets.map((target) => (
+                    <div class:list={["audit", { broke: target.broke }]}>
+                        <p class="target">
+                            <b>
+                                {target.name} <span class="chart-num">{target.arch}</span>
+                            </b>
+                            <span>{target.state}</span>
+                        </p>
+                        {[
+                            { what: "carry a stack frame", count: target.audit.stackKernels, most: target.stack },
+                            { what: "spill registers", count: target.audit.spillKernels, most: target.spill },
+                        ].map((tally) => (
+                            <div class="tally">
+                                <svg viewBox={`0 0 ${COLS} ${rows}`} preserveAspectRatio="none" aria-hidden="true">
+                                    {cells.map((cell, i) => (
+                                        <rect class:list={{ set: i < tally.count }} x={cell.x + 0.14} y={cell.y + 0.1} width="0.72" height="0.8" />
+                                    ))}
+                                </svg>
+                                <p>
+                                    <b class="chart-num">
+                                        {tally.count} of {total}
+                                    </b>
+                                    <span>
+                                        {tally.what}
+                                        {tally.most && `, ${tally.most}`}
+                                    </span>
+                                </p>
+                            </div>
+                        ))}
+                    </div>
+                ))
+            }
+
+            <dl class="facts">
+                <div>
+                    <dt>PRMT ops in the {sm89.hardware.name} SASS</dt>
+                    <dd>{whole(after.sassPrmtOps ?? 0)}</dd>
+                </div>
+                <div>
+                    <dt>F2FP E2M1 unpacks on sm_120f</dt>
+                    <dd>
+                        {whole(blackwell.sassF2fpE2m1Ops ?? 0)}
+                        <span class="sub">
+                            {blackwell.sassLdlOps} LDL, {blackwell.sassStlOps} STL
+                        </span>
+                    </dd>
+                </div>
+                <div>
+                    <dt>The card</dt>
+                    <dd>
+                        {sm89.hardware.smCount} SMs
+                        <span class="sub">{sm89.hardware.vramGib} GiB</span>
+                    </dd>
+                </div>
+                <div>
+                    <dt>Best cold decode, of a {sm89.hardware.copyRooflineGbps} GB/s copy roofline</dt>
+                    <dd>
+                        {sm89.hardware.peakColdGbps} GB/s
+                        <span class="sub">{sm89.hardware.peakColdRooflinePct}%</span>
+                    </dd>
+                </div>
+                <div class="wide">
+                    <dt>What still carries a frame on the {sm89.hardware.name}</dt>
+                    <dd>{after.note}</dd>
+                </div>
+                <div class="shape">
+                    <dt>Shape of the best cold decode</dt>
+                    <dd set:html={breakable(sm89.hardware.peakColdShape)} />
+                </div>
+            </dl>
+        </section>
+
+        <p class="caveat">
+            <b>Where it still loses</b>
+            <span class="chart-note">{sm89.honestCaveatsNote}</span>
+        </p>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. {sm89.figureNumber}</b>{sm89.caption}
+    </figcaption>
+</figure>
+
+<script>
+    import "./readout";
+</script>
+
+<style>
+    /* The figure steps outside the reading column, as the wide tables around it do. */
+    .sm89 {
+        --c-name: 10.5rem;
+        --c-who: 7.6rem;
+        --c-geo: 4.5rem;
+        --c-range: 9.2rem;
+        --c-reg: 3.9rem;
+        --c-gain: 5.2rem;
+        --col-gap: 1rem;
+        width: min(100vw - 2 * var(--gutter), 60rem);
+        margin: 2.4rem 0 2.6rem 50%;
+        transform: translateX(-50%);
+    }
+
+    .sheet {
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .top {
+        padding-block: 1.25rem 1.1rem;
+    }
+
+    .title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+    }
+
+    /* One set of columns for the head, every lane and the axis. */
+    .line {
+        display: grid;
+        grid-template-columns: var(--c-who) minmax(0, 1fr) var(--c-geo) var(--c-range) var(--c-reg) var(--c-gain);
+        column-gap: var(--col-gap);
+        align-items: center;
+    }
+
+    .line.head,
+    .axis {
+        grid-template-columns: var(--c-name) var(--c-who) minmax(0, 1fr) var(--c-geo) var(--c-range) var(--c-reg) var(--c-gain);
+    }
+
+    .head {
+        align-items: end;
+        padding-block: 0.6rem;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .head > * {
+        white-space: nowrap;
+    }
+
+    .r,
+    .geo,
+    .range,
+    .reg,
+    .gain {
+        text-align: right;
+    }
+
+    .over {
+        position: relative;
+        height: 1em;
+    }
+
+    .ref {
+        position: absolute;
+        bottom: 0;
+        left: calc(var(--parity) * 1% + 0.45rem);
+        white-space: nowrap;
+        color: var(--fg);
+    }
+
+    /* A group is one speedup, named once beside its two builds. */
+    .group {
+        display: grid;
+        grid-template-columns: var(--c-name) minmax(0, 1fr);
+        column-gap: var(--col-gap);
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .group[data-on] {
+        background: var(--live-wash);
+    }
+
+    .name {
+        padding-top: 0.7rem;
+    }
+
+    .name button {
+        display: block;
+        margin: 0;
+        padding: 0;
+        font: inherit;
+        font-size: 0.8125rem;
+        font-weight: 520;
+        line-height: 1.3;
+        text-align: left;
+        color: var(--fg);
+        background: none;
+        border: 0;
+        border-radius: 0;
+        cursor: pointer;
+    }
+
+    .name span {
+        display: block;
+        margin-top: 0.15rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .rows {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    /* Six pixels to a dash of the 1.0x line, and a lane is six dashes tall, so the line runs
+       down every lane without a break. */
+    .row {
+        height: calc(36px - 1px);
+        margin: 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .row:last-child {
+        height: 36px;
+        border-bottom: 0;
+    }
+
+    .who {
+        font-size: 0.75rem;
+    }
+
+    .before .who {
+        color: var(--dim);
+    }
+
+    .plot {
+        position: relative;
+        align-self: stretch;
+    }
+
+    .plot::before {
+        position: absolute;
+        inset-block: 0;
+        left: calc(var(--parity) * 1%);
+        width: 1px;
+        content: "";
+        background: repeating-linear-gradient(180deg, var(--fg) 0 2px, transparent 2px 6px);
+    }
+
+    .whisker {
+        --ink: var(--fg);
+        position: absolute;
+        top: calc(50% - 4px);
+        left: calc(var(--from) * 1%);
+        box-sizing: border-box;
+        width: calc((var(--to) - var(--from)) * 1%);
+        min-width: 3px;
+        height: 9px;
+        border-inline: 1.25px solid var(--ink);
+        background: linear-gradient(var(--ink), var(--ink)) center / 100% 1.25px no-repeat;
+    }
+
+    .dot {
+        --ink: var(--fg);
+        position: absolute;
+        top: calc(50% - 4.5px);
+        left: calc(var(--at) * 1% - 4.5px);
+        box-sizing: border-box;
+        width: 9px;
+        height: 9px;
+        background: var(--ink);
+        border: 1.5px solid var(--bg);
+        border-radius: 50%;
+        box-shadow: 0 0 0 1px var(--ink);
+    }
+
+    /* The build that was replaced is drawn open, and in brass where it lost to its baseline. */
+    .before .whisker {
+        --ink: var(--held);
+    }
+
+    .before .dot {
+        background: var(--bg);
+        border-color: var(--held);
+        box-shadow: none;
+    }
+
+    .before.under .whisker {
+        --ink: var(--sig);
+    }
+
+    .before.under .dot {
+        border-color: var(--sig);
+    }
+
+    .geo {
+        font-size: 0.8125rem;
+    }
+
+    .before .geo {
+        color: var(--held);
+    }
+
+    .range {
+        font-size: 0.75rem;
+        color: var(--held);
+    }
+
+    .range span {
+        font-family: var(--sans);
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .reg {
+        font-size: 0.8125rem;
+        color: var(--dim);
+    }
+
+    .gain {
+        font-size: 0.8125rem;
+        font-weight: 600;
+    }
+
+    .under .geo,
+    .under .reg,
+    .chart-pane .slow {
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    /* The kernel that does not run on this card: no mark to draw, only what it raised. */
+    .refused .row {
+        grid-template-columns: var(--c-who) minmax(0, 1fr) var(--c-reg) var(--c-gain);
+        height: auto;
+        min-height: 48px;
+        padding-block: 0.5rem;
+    }
+
+    .refused .who,
+    .refused .reg {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    .refused .reg {
+        font-size: 0.8125rem;
+    }
+
+    .refused .gain {
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--sig);
+    }
+
+    .error {
+        font-size: 0.75rem;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+        color: var(--held);
+    }
+
+    .axis {
+        align-items: start;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .scale {
+        position: relative;
+        grid-column: 3;
+        height: 1.9rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .tick {
+        position: absolute;
+        top: 0;
+        left: calc(var(--at) * 1%);
+        height: 5px;
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .tick b {
+        position: absolute;
+        top: 0.6rem;
+        left: 0;
+        font-weight: 400;
+        line-height: 1;
+        transform: translateX(-50%);
+    }
+
+    .tick.one b {
+        font-weight: 600;
+        color: var(--fg);
+    }
+
+    .foot {
+        padding-block: 1rem 1.3rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 1.6rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .key > span:not(.chart-hint) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .k-dot {
+        box-sizing: border-box;
+        width: 7px;
+        height: 7px;
+        background: var(--fg);
+        border-radius: 50%;
+    }
+
+    .k-whisker {
+        box-sizing: border-box;
+        width: 1.2rem;
+        height: 7px;
+        border-inline: 1.25px solid var(--fg);
+        background: linear-gradient(var(--fg), var(--fg)) center / 100% 1.25px no-repeat;
+    }
+
+    .key .slow {
+        color: var(--sig);
+    }
+
+    .slow .k-dot {
+        background: none;
+        border: 1.5px solid var(--sig);
+    }
+
+    .key .chart-hint {
+        margin-left: auto;
+    }
+
+    .chart-readout {
+        margin-top: 1rem;
+    }
+
+    .chart-pane dl {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.6rem 1.5rem;
+        margin-top: 0.7rem;
+    }
+
+    .sub {
+        margin-left: 0.7rem;
+        font-size: 0.75rem;
+        color: var(--held);
+    }
+
+    .raised {
+        font-size: 0.75rem;
+        overflow-wrap: anywhere;
+    }
+
+    /* The compiler's side of it. */
+    .ptxas {
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .ptxas .title {
+        padding-bottom: 1rem;
+    }
+
+    .audit {
+        display: grid;
+        grid-template-columns: var(--c-name) minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: clamp(1rem, 3vw, 2.2rem);
+        align-items: start;
+        padding-block: 0.8rem 0.85rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .target b {
+        display: block;
+        font-size: 0.8125rem;
+        font-weight: 520;
+    }
+
+    .target b span {
+        font-size: 0.75rem;
+        font-weight: 400;
+    }
+
+    .target > span {
+        display: block;
+        margin-top: 0.15rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .tally svg {
+        display: block;
+        width: 100%;
+        height: 1.15rem;
+    }
+
+    .tally rect {
+        fill: var(--quiet);
+        opacity: 0.55;
+    }
+
+    .tally rect.set {
+        fill: var(--fg);
+        opacity: 1;
+    }
+
+    .broke .tally rect.set {
+        fill: var(--sig);
+    }
+
+    .tally p {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 0.6rem;
+        margin-top: 0.45rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .tally b {
+        font-size: 0.8125rem;
+        font-weight: 400;
+        color: var(--fg);
+    }
+
+    .broke .tally b {
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    .facts {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.8rem 1.2rem;
+        margin: 0;
+        padding-block: 1rem 1.2rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .facts .wide {
+        grid-column: span 3;
+    }
+
+    .facts dt {
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .facts dd {
+        margin: 0.1rem 0 0;
+        font-family: var(--mono);
+        font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0;
+    }
+
+    .facts .shape dd {
+        overflow-wrap: anywhere;
+    }
+
+    /* What the figure does not win, said in the figure. */
+    .caveat {
+        display: grid;
+        grid-template-columns: var(--c-name) minmax(0, 1fr);
+        column-gap: var(--col-gap);
+        align-items: baseline;
+        padding-block: 1rem 1.2rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .caveat b {
+        font-size: 0.8125rem;
+        font-weight: 520;
+        color: var(--sig);
+    }
+
+    .caveat .chart-note {
+        max-width: 40rem;
+        color: var(--fg);
+    }
+
+    /* Narrower than its columns, a speedup is named over its two builds and the range is left to
+       the whisker and the readout. */
+    @media (max-width: 58rem) {
+        .group {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .name {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: 0.1rem 0.7rem;
+            padding-block: 0.7rem 0.5rem;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .name span {
+            margin-top: 0;
+        }
+
+        .line,
+        .line.head,
+        .axis {
+            grid-template-columns: var(--c-who) minmax(0, 1fr) var(--c-geo) var(--c-reg) var(--c-gain);
+        }
+
+        .head > :first-child,
+        .h-range,
+        .range {
+            display: none;
+        }
+
+        .scale {
+            grid-column: 2;
+        }
+
+        .audit {
+            grid-template-columns: 8.5rem minmax(0, 1fr) minmax(0, 1fr);
+        }
+
+        .facts {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .facts .wide,
+        .facts .shape {
+            grid-column: 1 / -1;
+        }
+
+        .caveat {
+            grid-template-columns: minmax(0, 1fr);
+            row-gap: 0.4rem;
+        }
+
+        .key .chart-hint {
+            margin-left: 0;
+        }
+    }
+
+    /* Narrower still, a lane stands on two lines: its build and its numerals, then its whisker. */
+    @media (max-width: 38rem) {
+        .line.head {
+            display: none;
+        }
+
+        .line {
+            grid-template-columns: minmax(0, 1fr) auto auto auto;
+            column-gap: 0.8rem;
+        }
+
+        .row,
+        .row:last-child {
+            height: auto;
+            padding-top: 0.45rem;
+        }
+
+        .plot {
+            grid-area: 2 / 1 / 3 / -1;
+            height: 30px;
+        }
+
+        .reg {
+            min-width: 2.7rem;
+        }
+
+        .gain {
+            min-width: 3.3rem;
+        }
+
+        .refused .row {
+            grid-template-columns: minmax(0, 1fr) auto auto;
+            row-gap: 0.3rem;
+            padding-block: 0.6rem 0.7rem;
+        }
+
+        .error {
+            grid-area: 2 / 1 / 3 / -1;
+        }
+
+        .axis {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .scale {
+            grid-column: 1;
+        }
+
+        /* At the edge of the figure the first numeral is set from its tick, not centred on it. */
+        .tick.first b {
+            transform: none;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .sub {
+            display: block;
+            margin-left: 0;
+        }
+
+        .audit {
+            grid-template-columns: minmax(0, 1fr);
+            row-gap: 0.7rem;
+        }
+
+    }
+</style>

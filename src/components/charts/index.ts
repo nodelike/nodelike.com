@@ -1,5 +1,8 @@
 // The figures a report can name. Its lead figure goes in frontmatter (`figure`), and a figure
 // inside the text is placed by an empty <figure data-figure="name"></figure> in the Markdown.
+import C02Qwen3E2eDecodeVram from "./C02Qwen3E2eDecodeVram.astro";
+import C02Sm120FourBaselineH2h from "./C02Sm120FourBaselineH2h.astro";
+import C02Sm89PrmtBreakthrough from "./C02Sm89PrmtBreakthrough.astro";
 import GdnColdL2E2e from "./GdnColdL2E2e.astro";
 import KernelLabEvolution from "./KernelLabEvolution.astro";
 import KernelLabThumb from "./KernelLabThumb.astro";
@@ -18,6 +21,9 @@ const figures = {
     "kv4-speedup-bars": Kv4SpeedupBars,
     "kv-capacity-96gb": KvCapacity96gb,
     "quantcliff-kv4-parity": QuantCliffKv4Parity,
+    "c02-sm89-prmt-breakthrough": C02Sm89PrmtBreakthrough,
+    "c02-sm120-4baseline-h2h": C02Sm120FourBaselineH2h,
+    "c02-qwen3-e2e-decode-vram": C02Qwen3E2eDecodeVram,
 };
 
 /** A lead figure at the size of its report's row on /research. */

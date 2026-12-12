@@ -38,6 +38,28 @@ const sections = headings
 const rest = data.title.startsWith(data.shortTitle) ? data.title.slice(data.shortTitle.length).trim() : "";
 const subtitle = rest.replace(/^\((.*)\)$/, "$1");
 
+// The figures of the opening strip share one size, set by the widest of them, so a long reading
+// makes the whole strip smaller instead of running into its neighbour. An arrow or a minus typed
+// in ASCII is set as the real sign. The advances are those of the display serif, in ems.
+const typeset = (metric: string) => metric.replace(/\s*->\s*/g, " \u2192 ").replace(/^-(?=\d)/, "\u2212");
+const advance = (ch: string) => {
+    if (/\d/.test(ch)) return 0.57;
+    if (/[.,:;']/.test(ch)) return 0.19;
+    if (ch === " ") return 0.21;
+    if (/[/()]/.test(ch)) return 0.24;
+    if (ch === "-") return 0.28;
+    if (ch === "%") return 0.76;
+    if (ch === "\u2192") return 0.8;
+    if (/[MW]/.test(ch)) return 0.97;
+    if (/[mw]/.test(ch)) return 0.83;
+    if (/[A-Z]/.test(ch)) return 0.67;
+    if (/[a-z]/.test(ch)) return 0.5;
+    return 0.55;
+};
+const highlights = data.highlights.map((h) => ({ label: h.label, metric: typeset(h.metric) }));
+// A little slack, for the estimate and for the optical size of the face.
+const widest = 1.03 * Math.max(1, ...highlights.map((h) => [...h.metric].reduce((sum, ch) => sum + advance(ch), 0)));
+
 const url = new URL(reportHref(entry.id), site.url).href;
 const year = data.publishedAt.getUTCFullYear();
 const month = data.publishedAt.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }).toLowerCase();
@@ -92,9 +114,9 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
             {subtitle && <p class="subtitle">{subtitle}</p>}
             <p class="lede">{data.deck ?? data.summary}</p>
             {
-                data.highlights.length > 0 && (
-                    <dl class="highlights">
-                        {data.highlights.map((h) => (
+                highlights.length > 0 && (
+                    <dl class="highlights" style={`--widest: ${widest.toFixed(2)}`}>
+                        {highlights.map((h) => (
                             <div>
                                 <dt>{h.label}</dt>
                                 <dd>{h.metric}</dd>
@@ -414,14 +436,18 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         justify-content: flex-end;
         gap: 0.7rem;
         padding: clamp(1.4rem, 2.4vw, 2rem) clamp(0.75rem, 1.6vw, 1.5rem);
+        container-type: inline-size;
     }
 
     .highlights div + div {
         border-left: 1px solid var(--line);
     }
 
+    /* As large as the page allows, and never wider than the cell: --widest is the widest figure of
+       the strip in ems, so all four keep one size. */
     .highlights dd {
         font-size: clamp(2.125rem, 3.7vw, 3.25rem);
+        font-size: min(clamp(2.125rem, 3.7vw, 3.25rem), 100cqi / var(--widest));
         font-weight: 320;
         line-height: 1;
         letter-spacing: -0.03em;
@@ -571,10 +597,13 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         margin-top: clamp(3.5rem, 7vw, 5.5rem);
     }
 
-    /* Result tables with many columns step outside the reading column, and inside a disclosure
-       the title of such a table steps out with it, to stand over its first column. */
+    /* Result tables with many columns step outside the reading column, and so does one that
+       src/lib/rehype-tables.mjs found too full for it. Inside a disclosure the title of such a
+       table steps out with it, to stand over its first column. */
     .report :global(.prose .tbl:has(th:nth-child(6))),
-    .report :global(.prose details h4:has(+ .tbl th:nth-child(6))) {
+    .report :global(.prose .tbl.wide),
+    .report :global(.prose details h4:has(+ .tbl th:nth-child(6))),
+    .report :global(.prose details h4:has(+ .tbl.wide)) {
         width: min(100vw - 2 * var(--gutter), 78rem);
         margin-left: 50%;
         transform: translateX(-50%);

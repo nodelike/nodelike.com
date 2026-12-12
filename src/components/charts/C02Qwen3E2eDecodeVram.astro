@@ -1,0 +1,693 @@
+---
+// Fig. 7 of Report No. 2, drawn on the page: real Qwen3-8B, end to end, from 16K to 262K tokens
+// of context under the four ExLlamaV3 cache modes. Two panels on one context axis, linear in
+// tokens: how fast each mode decodes, and how much VRAM the decode holds at its peak. The fused
+// kernel is the heavy line. Where two modes hold exactly the same bytes they are one line, named
+// twice. Brass marks the one context where greedy decoding parted from unfused Triton.
+import "./chart.css";
+import { e2e, type E2eMode } from "../../data/kernellab-c02";
+
+const MINUS = "−";
+const longest = Math.max(...e2e.contextLengths);
+const xs = e2e.contextLengths.map((tokens) => Math.round((tokens / longest) * 10000) / 100);
+// A context owns the plot from halfway to the context before it to halfway to the one after.
+const contexts = e2e.contextLabels.map((label, i) => ({
+    label,
+    tokens: e2e.contextLengths[i],
+    x: xs[i],
+    from: i === 0 ? 0 : (xs[i - 1] + xs[i]) / 2,
+    to: i === xs.length - 1 ? 100 : (xs[i] + xs[i + 1]) / 2,
+}));
+const last = contexts.length - 1;
+const opening = contexts[last].label;
+
+const short: Record<string, string> = { nvfp4_fused: "fused", quant_q4: "Q4", fp16: "FP16", nvfp4_unfused: "unfused" };
+const mode = (id: string) => {
+    const found = e2e.modes.find((each) => each.id === id);
+    if (!found) throw new Error(`The end-to-end figure needs the ${id} cache mode.`);
+    return found;
+};
+const fused = mode("nvfp4_fused");
+const fp16 = mode("fp16");
+const unfused = mode("nvfp4_unfused");
+
+// Plot height in rem, and the least distance between two numerals at the right-hand end.
+const HEIGHT = 14;
+const APART = 0.98;
+
+const annotation = (panel: string) => e2e.annotations.find((each) => each.panel === panel);
+// A leading hyphen on a numeral is a minus sign.
+const typeset = (text: string) => text.replace(/(^|\s)-(?=\d)/g, `$1${MINUS}`);
+
+const panels = [
+    { id: "speed", title: "Decode throughput", unit: "tok/s", max: 170, ticks: [0, 50, 100, 150], places: 2, read: (each: E2eMode) => each.decodeTokS, note: annotation("decode_tok_s") },
+    { id: "vram", title: "Decode peak VRAM", unit: "GiB", max: 42, ticks: [0, 10, 20, 30, 40], places: 3, read: (each: E2eMode) => each.decodePeakVramGib, note: annotation("decode_peak_vram_gib") },
+].map((panel) => {
+    // Modes that measure the same at every context are one line.
+    const series: { id: string; names: string[]; values: number[] }[] = [];
+    for (const each of e2e.modes) {
+        const values = panel.read(each);
+        const twin = series.find((other) => other.values.every((value, i) => value === values[i]));
+        if (twin) twin.names.push(short[each.id]);
+        else series.push({ id: each.id, names: [short[each.id]], values });
+    }
+    // The numerals at the right-hand end, moved apart where two lines end close together.
+    const ends = series.map((line) => ({ id: line.id, y: (line.values[last] / panel.max) * HEIGHT })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + APART);
+    return {
+        ...panel,
+        series: series.map((line) => ({
+            ...line,
+            points: line.values.map((value, i) => `${xs[i]},${Math.round((panel.max - value) * 1000) / 1000}`).join(" "),
+            end: Math.round((ends.find((end) => end.id === line.id)?.y ?? 0) * 1000) / 1000,
+        })),
+    };
+});
+
+const parity = annotation("parity_footnote");
+// The contexts where greedy decoding did not match unfused Triton on every token.
+const parted = (i: number) => {
+    const [same, of] = (fused.greedyMatchVsUnfused?.[i] ?? "").split("/");
+    return same !== of;
+};
+
+const gib = (value: number) => value.toFixed(3);
+const less = (value: number, places: number) => `${MINUS}${value.toFixed(places)}`;
+---
+
+<figure class="chart e2e" data-readout="c02_e2e">
+    <div class="sheet">
+        <div class="top">
+            <p class="title">
+                <b class="chart-title">Real Qwen3-8B end to end, {contexts[0].label} to {contexts[last].label} tokens on Blackwell sm_120</b>
+                <i class="chart-note">decode throughput and decode peak VRAM under the four ExLlamaV3 cache modes</i>
+            </p>
+            <div class="bar">
+                <p class="key">
+                    {
+                        e2e.modes.map((each) => (
+                            <span class={each.id}>
+                                <i aria-hidden="true" />
+                                {each.label}
+                            </span>
+                        ))
+                    }
+                </p>
+                <p class="chart-switch" role="group" aria-label="Context length">
+                    <span>Context</span>
+                    {
+                        contexts.map((context) => (
+                            <button type="button" class="chart-num" data-option={context.label} aria-pressed={context.label === opening ? "true" : "false"}>
+                                {context.label}
+                            </button>
+                        ))
+                    }
+                </p>
+            </div>
+        </div>
+
+        <div class="panels">
+            {
+                panels.map((panel) => (
+                    <section class="panel" style={`--max: ${panel.max}`}>
+                        <p class="what">
+                            <b class="chart-title">{panel.title}</b>
+                            <span>{panel.unit}</span>
+                        </p>
+                        <div class="plot">
+                            {panel.ticks.map((tick) => (
+                                <span class="rule" style={`--v: ${tick}`} aria-hidden="true">
+                                    <b class="chart-num">{tick}</b>
+                                </span>
+                            ))}
+                            <svg viewBox={`0 0 100 ${panel.max}`} preserveAspectRatio="none" aria-hidden="true">
+                                {panel.series.map((line) => (
+                                    <polyline class={line.id} points={line.points} />
+                                ))}
+                            </svg>
+                            {panel.series.map((line) => line.values.map((value, i) => <i class:list={["pt", line.id]} style={`--x: ${xs[i]}; --v: ${value}`} aria-hidden="true" />))}
+                            {panel.series.map((line) => (
+                                <span class:list={["end", line.id]} style={`--y: ${line.end}`}>
+                                    <b class="chart-num">{line.values[last].toFixed(panel.places)}</b>
+                                    <span>{line.names.join(", ")}</span>
+                                </span>
+                            ))}
+                            {contexts.map((context) => (
+                                <i
+                                    class="col"
+                                    data-option={context.label}
+                                    data-on={context.label === opening || undefined}
+                                    style={`--x: ${context.x}; --from: ${context.from}; --to: ${context.to}`}
+                                    aria-hidden="true"
+                                />
+                            ))}
+                        </div>
+                        <p class="xs chart-num" aria-hidden="true">
+                            {contexts.map((context, i) => (
+                                <span class="x" data-option={context.label} data-on={context.label === opening || undefined} style={`--x: ${context.x}`}>
+                                    {context.label}
+                                    {panel.id === "speed" && parted(i) && <i class="tie" />}
+                                </span>
+                            ))}
+                        </p>
+                        {panel.note && (
+                            <p class="pinned">
+                                <b class="chart-num">At {panel.note.x}</b>
+                                <span class="chart-note">{typeset(panel.note.text)}</span>
+                            </p>
+                        )}
+                    </section>
+                ))
+            }
+        </div>
+
+        {
+            parity && (
+                <p class="parity">
+                    <i class="tie" aria-hidden="true" />
+                    <span class="chart-note">{typeset(parity.text)}</span>
+                </p>
+            )
+        }
+
+        <div class="foot">
+            <p class="chart-hint">
+                <span class="mouse">Point at</span>
+                <span class="touch">Tap</span> a context for every mode at that length.
+            </p>
+            <div class="chart-readout">
+                {
+                    contexts.map((context, i) => (
+                        <div class="chart-pane" data-pane={context.label} data-off={context.label !== opening || undefined}>
+                            <p class="chart-at">
+                                <b class="chart-num">{context.label}</b>
+                                <span>
+                                    <span class="chart-num">{context.tokens.toLocaleString("en-US")}</span> tokens of context
+                                </span>
+                            </p>
+                            <div class="grid" role="table" aria-label={`Every cache mode at ${context.label}`}>
+                                <p class="tr th" role="row">
+                                    <span role="columnheader">cache mode</span>
+                                    <span role="columnheader">tok/s</span>
+                                    <span class="more" role="columnheader">
+                                        ms/tok
+                                    </span>
+                                    <span role="columnheader">decode peak, GiB</span>
+                                    <span role="columnheader">overall peak, GiB</span>
+                                    <span class="more" role="columnheader">
+                                        KV cache, GiB
+                                    </span>
+                                </p>
+                                {e2e.modes.map((each) => (
+                                    <p class:list={["tr", { ours: each.highlight }]} role="row">
+                                        <span role="rowheader">{each.label}</span>
+                                        <span class="chart-num" role="cell">
+                                            {each.decodeTokS[i].toFixed(2)}
+                                        </span>
+                                        <span class="chart-num more" role="cell">
+                                            {each.decodeMsPerTok[i].toFixed(2)}
+                                        </span>
+                                        <span class="chart-num" role="cell">
+                                            {gib(each.decodePeakVramGib[i])}
+                                        </span>
+                                        <span class="chart-num" role="cell">
+                                            {gib(each.overallPeakVramGib[i])}
+                                        </span>
+                                        <span class="chart-num more" role="cell">
+                                            {gib(each.kvCacheGib[i])}
+                                        </span>
+                                    </p>
+                                ))}
+                            </div>
+                            <dl>
+                                <div>
+                                    <dt>Fused decode <span>against unfused Triton</span></dt>
+                                    <dd>{fused.speedupVsUnfused?.[i].toFixed(3)}x</dd>
+                                </div>
+                                <div>
+                                    <dt>Greedy tokens <span>matching unfused Triton</span></dt>
+                                    <dd class:list={{ slow: parted(i) }}>{fused.greedyMatchVsUnfused?.[i]}</dd>
+                                </div>
+                                <div>
+                                    <dt>Abs PPL delta <span>against unfused Triton</span></dt>
+                                    <dd>{fused.absPplDeltaVsUnfused?.[i].toFixed(4)}</dd>
+                                </div>
+                                <div>
+                                    <dt>Decode peak <span>against unfused Triton</span></dt>
+                                    <dd>{less(unfused.decodePeakVramGib[i] - fused.decodePeakVramGib[i], 3)} GiB</dd>
+                                </div>
+                                <div>
+                                    <dt>Decode peak <span>against FP16</span></dt>
+                                    <dd>
+                                        {less(fp16.decodePeakVramGib[i] - fused.decodePeakVramGib[i], 3)} GiB
+                                        <span class="sub">{less((1 - fused.decodePeakVramGib[i] / fp16.decodePeakVramGib[i]) * 100, 1)}%</span>
+                                    </dd>
+                                </div>
+                            </dl>
+                        </div>
+                    ))
+                }
+            </div>
+        </div>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. {e2e.figureNumber}</b>{e2e.caption}
+    </figcaption>
+</figure>
+
+<script>
+    import "./readout";
+</script>
+
+<style>
+    /* The figure steps outside the reading column, as the wide tables around it do. */
+    .e2e {
+        --h: 14rem;
+        --left: 2.2rem;
+        --right: 7.8rem;
+        width: min(100vw - 2 * var(--gutter), 60rem);
+        margin: 2.4rem 0 2.6rem 50%;
+        transform: translateX(-50%);
+    }
+
+    .sheet {
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .top {
+        padding-block: 1.25rem 1.1rem;
+    }
+
+    .title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+    }
+
+    .bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.8rem 2rem;
+        margin-top: 1.1rem;
+    }
+
+    /* The four modes, each beside the line it is drawn with. */
+    .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 1.5rem;
+        font-size: 0.75rem;
+        color: var(--held);
+    }
+
+    .key span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .key i {
+        width: 1.5rem;
+        border-top: 1.25px solid var(--held);
+    }
+
+    .key .nvfp4_fused {
+        font-weight: 520;
+        color: var(--fg);
+    }
+
+    .key .nvfp4_fused i {
+        border-top: 2.25px solid var(--fg);
+    }
+
+    .key .fp16 i {
+        border-top-style: dashed;
+    }
+
+    .key .nvfp4_unfused i {
+        border-top: 1.75px dotted var(--dim);
+    }
+
+    .panels {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: clamp(1.2rem, 3vw, 2.4rem);
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .panel {
+        padding-block: 1rem 1.1rem;
+    }
+
+    .what {
+        display: flex;
+        align-items: baseline;
+        gap: 0.6rem;
+    }
+
+    .what span {
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .plot {
+        position: relative;
+        height: var(--h);
+        margin: 1.5rem var(--right) 0 var(--left);
+    }
+
+    /* A ruled level, with its numeral in the margin on the left. */
+    .rule {
+        position: absolute;
+        inset-inline: 0;
+        bottom: calc(var(--v) / var(--max) * 100%);
+        border-top: 1px solid var(--line);
+    }
+
+    .rule:first-child {
+        border-top-color: var(--line-strong);
+    }
+
+    .rule b {
+        position: absolute;
+        top: 0;
+        right: calc(100% + 0.55rem);
+        font-size: 0.6875rem;
+        font-weight: 400;
+        line-height: 1;
+        color: var(--dim);
+        transform: translateY(-50%);
+    }
+
+    svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+    }
+
+    polyline {
+        fill: none;
+        stroke: var(--held);
+        stroke-width: 1.25;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+        vector-effect: non-scaling-stroke;
+    }
+
+    polyline.nvfp4_fused {
+        stroke: var(--fg);
+        stroke-width: 2.25;
+    }
+
+    polyline.fp16 {
+        stroke-dasharray: 5 4;
+        stroke-linecap: butt;
+    }
+
+    polyline.nvfp4_unfused {
+        stroke: var(--dim);
+        stroke-width: 1.75;
+        stroke-dasharray: 0.1 4.5;
+    }
+
+    /* A measurement: open for the baselines, filled for the fused kernel. */
+    .pt {
+        position: absolute;
+        bottom: calc(var(--v) / var(--max) * 100% - 3px);
+        left: calc(var(--x) * 1% - 3px);
+        box-sizing: border-box;
+        width: 6px;
+        height: 6px;
+        background: var(--bg);
+        border: 1.25px solid var(--held);
+        border-radius: 50%;
+    }
+
+    .pt.nvfp4_fused {
+        bottom: calc(var(--v) / var(--max) * 100% - 4px);
+        left: calc(var(--x) * 1% - 4px);
+        width: 8px;
+        height: 8px;
+        background: var(--fg);
+        border-color: var(--fg);
+    }
+
+    .pt.nvfp4_unfused {
+        border-color: var(--dim);
+    }
+
+    /* The reading at the longest context, set beside the end of its line. */
+    .end {
+        position: absolute;
+        bottom: calc(var(--y) * 1rem);
+        left: calc(100% + 0.7rem);
+        display: flex;
+        align-items: baseline;
+        gap: 0.4rem;
+        font-size: 0.6875rem;
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--dim);
+        transform: translateY(50%);
+    }
+
+    .end b {
+        font-size: 0.75rem;
+        font-weight: 400;
+        color: var(--held);
+    }
+
+    .end.nvfp4_fused,
+    .end.nvfp4_fused b {
+        font-weight: 600;
+        color: var(--fg);
+    }
+
+    /* The stretch of the plot one context answers for. */
+    .col {
+        position: absolute;
+        inset-block: -0.6rem 0;
+        left: calc(var(--from) * 1%);
+        width: calc((var(--to) - var(--from)) * 1%);
+        cursor: pointer;
+    }
+
+    .col[data-on]::before {
+        position: absolute;
+        inset-block: 0;
+        left: calc((var(--x) - var(--from)) / (var(--to) - var(--from)) * 100%);
+        content: "";
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .xs {
+        position: relative;
+        height: 1.7rem;
+        margin: 0 var(--right) 0 var(--left);
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .x {
+        position: absolute;
+        top: 0.55rem;
+        left: calc(var(--x) * 1%);
+        line-height: 1;
+        cursor: pointer;
+        transform: translateX(-50%);
+    }
+
+    .x[data-on] {
+        font-weight: 600;
+        color: var(--fg);
+    }
+
+    /* The brass mark of a parted greedy decode. */
+    .tie {
+        display: inline-block;
+        flex: none;
+        width: 5px;
+        height: 5px;
+        background: var(--sig);
+        transform: rotate(45deg);
+    }
+
+    .x .tie {
+        position: absolute;
+        top: 1.05rem;
+        left: calc(50% - 2.5px);
+    }
+
+    .pinned {
+        display: grid;
+        grid-template-columns: var(--left) minmax(0, 1fr);
+        align-items: baseline;
+        margin-top: 1.1rem;
+        padding-right: 1rem;
+    }
+
+    .pinned b {
+        grid-column: 2;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    .pinned .chart-note {
+        grid-column: 2;
+        margin-top: 0.15rem;
+        line-height: 1.4;
+        color: var(--fg);
+    }
+
+    .parity {
+        display: flex;
+        align-items: baseline;
+        gap: 0.7rem;
+        padding-block: 0.9rem 1rem;
+        padding-left: var(--left);
+        border-top: 1px solid var(--line);
+    }
+
+    .parity .tie {
+        position: relative;
+        top: -0.15rem;
+    }
+
+    .parity .chart-note {
+        max-width: 46rem;
+        line-height: 1.4;
+    }
+
+    .foot {
+        padding-block: 1rem 1.3rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .foot .chart-hint {
+        font-size: 0.6875rem;
+    }
+
+    .chart-readout {
+        margin-top: 0.8rem;
+    }
+
+    /* Every mode at the context pointed at, as a small ruled table. */
+    .grid {
+        margin-top: 0.8rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .tr {
+        display: grid;
+        grid-template-columns: minmax(9.5rem, 1.7fr) repeat(5, minmax(0, 1fr));
+        column-gap: 1rem;
+        align-items: baseline;
+        padding-block: 0.42rem;
+        font-size: 0.8125rem;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .tr > span + span {
+        text-align: right;
+    }
+
+    .th {
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .tr:not(.th) > span:first-child {
+        color: var(--held);
+    }
+
+    .tr.ours > span:first-child {
+        font-weight: 520;
+        color: var(--fg);
+    }
+
+    .tr.ours .chart-num {
+        font-weight: 600;
+    }
+
+    .chart-pane dl {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.6rem 1rem;
+        margin-top: 0.9rem;
+    }
+
+    /* Each reading is named on two lines: what was measured, then what it is measured against. */
+    .chart-pane dt span {
+        display: block;
+    }
+
+    .chart-pane .slow {
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    .sub {
+        margin-left: 0.5rem;
+        color: var(--held);
+    }
+
+    /* Narrower than two panels, one goes under the other. */
+    @media (max-width: 50rem) {
+        .panels {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .panel + .panel {
+            border-top: 1px solid var(--line);
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    /* On a phone the lines are named by the key alone, and the table keeps its three readings. */
+    @media (max-width: 36rem) {
+        .e2e {
+            --left: 2rem;
+            --right: 3.3rem;
+        }
+
+        .end span,
+        .more {
+            display: none;
+        }
+
+        .tr {
+            grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+            column-gap: 0.7rem;
+        }
+
+        .parity {
+            padding-left: 0;
+        }
+
+        .pinned {
+            grid-template-columns: minmax(0, 1fr);
+            padding-right: 0;
+        }
+
+        .pinned b,
+        .pinned .chart-note {
+            grid-column: 1;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>

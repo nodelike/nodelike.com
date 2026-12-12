@@ -5,23 +5,33 @@ import Hero from "../components/Hero.astro";
 import Chapter from "../components/Chapter.astro";
 import LinkRow from "../components/LinkRow.astro";
 import Plate from "../components/Plate.astro";
-import TrackTag from "../components/TrackTag.astro";
 import Worktrees from "../components/Worktrees.astro";
-import { pillars, tools } from "../data/projects";
-import { researchTracks, trackHref } from "../data/tracks";
+import { inProgress, pillars, tools } from "../data/projects";
+import { researchTracks, trackHref, trackIds } from "../data/tracks";
 import { upstream } from "../data/upstream";
-import { curve, curveTasks } from "../data/curve";
-import { campaign, kv4Milestones, rooflineGbs, tracks } from "../data/kernellab";
-import { formatDate, formatList, reportHref } from "../lib/format";
+import { formatDate, formatList, isoDate, pluralize, reportHref } from "../lib/format";
 
 const [sikemux, anumana, quantcliff] = pillars;
-// Chapter IV features one flagship report per research track, so it never holds more than two
-// bands. When a newer report ships on a track, it takes that track's band here (swap the number
-// below); /research keeps the full archive. The latest flagship leads, on its own band.
-const reports = await getCollection("reports", ({ data }) => !data.draft);
-const kernelLab = reports.find((entry) => entry.data.number === 2);
-const report = reports.find((entry) => entry.data.number === 1);
-if (!kernelLab || !report) throw new Error("The home page shows Reports No. 1 and No. 2, and one of them is missing.");
+// Chapter IV is an index, not a showcase: each track with its newest reports, one line apiece.
+// A track never shows more than LATEST rows here, so the chapter stays the same height however
+// many reports the lab publishes. /research keeps the full archive.
+const LATEST = 3;
+const published = (await getCollection("reports", ({ data }) => !data.draft)).sort((a, b) => b.data.number - a.data.number);
+// Negative figures are set with a true minus, as everywhere on the site.
+const minus = (figure: string) => figure.replace(/^-(?=\d)/, "\u2212");
+const lanes = trackIds.map((id) => {
+    const reports = published.filter((entry) => entry.data.track === id);
+    const coming = inProgress.filter((item) => item.track === id).length;
+    const holds = [`${reports.length} ${pluralize(reports.length, "report", "reports")}`, coming > 0 ? `${coming} in preparation` : ""].filter(Boolean).join(", ");
+    return {
+        id,
+        ...researchTracks[id],
+        holds,
+        total: reports.length,
+        // The line a row carries is the report's first headline figure, or its first finding.
+        rows: reports.slice(0, LATEST).map((entry) => ({ entry, take: entry.data.highlights[0] ?? entry.data.findings[0] })),
+    };
+});
 
 // The counts live in the ledger at /upstream. Here the chapter only names the engines.
 const engines = [...new Set(upstream.map((p) => p.engine))];
@@ -29,20 +39,6 @@ const engines = [...new Set(upstream.map((p) => p.engine))];
 // The benchmark's three commands are code, so they are set as code.
 const commands = /(quantcliff eval|quantcliff diagnose|verify-submission)/g;
 const quantcliffBody = quantcliff.body.replace(commands, "<code>$1</code>");
-
-// Fig. 2 sets six KV4 kernels of Report No. 2 at the height of their share of the roofline.
-const fixed = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const top = Math.max(...kv4Milestones.map((m) => m.rooflinePct));
-const climb = kv4Milestones.map((m) => {
-    const gbs = tracks.kv4.find((c) => c.candidateId === m.candidateId)?.heldoutEffectiveGbsMax;
-    if (gbs == null) throw new Error(`Fig. 2 names ${m.candidateId}, which Campaign 01 never timed on held-out shapes.`);
-    return { ...m, gbs, drop: top - m.rooflinePct };
-});
-const caughtOn = (target: keyof typeof tracks) => tracks[target].filter((c) => c.status === "sanitizer_caught").length;
-
-// Fig. 3 sets every numeral at the height of its own score.
-const best = Math.max(...curve.map((c) => c.pass));
-const worst = Math.min(...curve.map((c) => c.pass));
 
 // The studio in three lines, for a reader with five seconds: the product, then the two lanes
 // the lab publishes in.
@@ -201,91 +197,56 @@ const contents = [
         </div>
     </section>
 
-    <section id="report" class="band report" data-tone="night">
+    <section id="report" class="band research" data-tone="night">
         <div class="wrap">
-            <Chapter no="IV" kind="Research, one featured report per track" />
-            <TrackTag track={kernelLab.data.track} link class="lane" />
-            <h2 class="heading">Fifty-five kernels.<br />Five were unsafe.</h2>
-
-            <figure class="climb">
-                <p class="caught">
-                    <span class="marks" aria-hidden="true">{Array.from({ length: campaign.totalSanitizerCatches }, () => <i />)}</span>
-                    {campaign.totalSanitizerCatches} passed fuzzing and failed compute-sanitizer
-                </p>
-                <ol>
-                    {
-                        climb.map((m) => (
-                            <li style={`--drop: ${m.drop.toFixed(2)}`}>
-                                <span class="score">
-                                    {m.rooflinePct.toFixed(2)}
-                                    <span class="sr-only">percent of the roofline, {fixed(m.gbs)} GB/s, at</span>
-                                </span>
-                                <span class="fmt gen">{m.label}</span>
-                                <span class="bpw rate">{fixed(m.gbs)} GB/s</span>
-                            </li>
-                        ))
-                    }
-                </ol>
-                <figcaption class="caption">
-                    <b>Fig. 2</b>Best held-out speed of the KV4 paged-decode kernel on one RTX PRO 6000 Blackwell, as a percent of its {fixed(rooflineGbs)} GB/s
-                    GDDR7 streaming roofline, at six kernels of Campaign 01. Each numeral is set at the height of its own share. Of {
-                        campaign.totalCandidatesEvaluated
-                    } candidates, {campaign.totalSanitizerCatches} passed numerical fuzzing and failed compute-sanitizer: {caughtOn("kv4")} on this target, {
-                        caughtOn("gdn")
-                    } on Gated DeltaNet.
-                </figcaption>
-            </figure>
-
+            <Chapter no="IV" kind="Research" />
             <div class="split">
-                <p class="body summary">{kernelLab.data.summary}</p>
-                <div class="go">
-                    <p class="label">{formatDate(kernelLab.data.publishedAt)}</p>
-                    <a class="read" href={reportHref(kernelLab.id)}>Read Report No. {kernelLab.data.number}</a>
-                </div>
+                <h2 class="heading">Two tracks,<br />one lab.</h2>
+                <p class="lede terms">Every report comes with its harness, its raw traces, and the commands to run it again.</p>
             </div>
-        </div>
-    </section>
 
-    <section id="report-1" class="band report" data-tone="stone">
-        <div class="wrap">
-            <p class="chapter">
-                <span class="chapter-rule" aria-hidden="true"></span>
-                <span>Anumana Report No. {report.data.number}</span>
-            </p>
-            <TrackTag track={report.data.track} link class="lane" />
-            <h2 class="heading">Flat to three bits.<br />Then it breaks.</h2>
+            <ol class="lanes">
+                {
+                    lanes.map((lane) => (
+                        <li class="lane">
+                            <div class="lane-head">
+                                <p class="lane-no">Track {lane.no}</p>
+                                <h3>
+                                    <a href={trackHref(lane.id)}>{lane.name}</a>
+                                </h3>
+                                <p class="label">{lane.holds}</p>
+                            </div>
+                            <ol class="entries">
+                                {lane.rows.map(({ entry, take }) => (
+                                    <li>
+                                        <a class="entry" href={reportHref(entry.id)}>
+                                            <span class="e-no">No. {entry.data.number}</span>
+                                            <span class="e-title">{entry.data.shortTitle}</span>
+                                            <span class="e-dots" aria-hidden="true" />
+                                            <time class="e-date" datetime={isoDate(entry.data.publishedAt)}>
+                                                {formatDate(entry.data.publishedAt)}
+                                            </time>
+                                            <span class="e-take">
+                                                <b>{minus(take.metric)}</b>
+                                                {take.label}
+                                            </span>
+                                        </a>
+                                    </li>
+                                ))}
+                                {lane.total > lane.rows.length && (
+                                    <li class="more">
+                                        <a class="link" href={trackHref(lane.id)}>
+                                            All {lane.total} reports in Track {lane.no}
+                                        </a>
+                                    </li>
+                                )}
+                            </ol>
+                        </li>
+                    ))
+                }
+            </ol>
 
-            <figure class="cliff">
-                <ol>
-                    {
-                        curve.map((c) => (
-                            <li class:list={{ fell: c.pass === worst }} style={`--drop: ${(best - c.pass).toFixed(1)}`}>
-                                <span class="score">
-                                    {c.pass.toFixed(1)}
-                                    <span class="sr-only">
-                                        percent, {c.passed} of {curveTasks} tasks, at
-                                    </span>
-                                </span>
-                                <span class="fmt">{c.label}</span>
-                                <span class="bpw">{c.bpw} bpw</span>
-                            </li>
-                        ))
-                    }
-                </ol>
-                <figcaption class="caption">
-                    <b>Fig. 3</b>Overall pass@1 (%) for {report.data.model} on {report.data.benchmark}, from 16 bits per weight down to about 2.1. Each
-                    numeral is set at the height of its own score.
-                </figcaption>
-            </figure>
-
-            <div class="split">
-                <p class="body summary">{report.data.summary}</p>
-                <div class="go">
-                    <p class="label">{formatDate(report.data.publishedAt)}</p>
-                    <a class="read" href={reportHref(report.id)}>Read Report No. {report.data.number}</a>
-                    <a class="link all" href="/research">All research</a>
-                </div>
-            </div>
+            <p class="archive"><a class="link" href="/research">All research</a></p>
         </div>
     </section>
 
@@ -446,11 +407,6 @@ const contents = [
         margin-bottom: clamp(3.25rem, 7vw, 6rem);
     }
 
-    /* A report's lane, over its title. */
-    .wrap > :global(.lane) {
-        margin-bottom: 1.4rem;
-    }
-
     .split {
         display: grid;
         grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -557,156 +513,160 @@ const contents = [
         padding-block: 1.1rem 2.5rem;
     }
 
-    /* IV. The reports: the latest climbs, the one before it falls. Both are set the same way,
-       every numeral at its own height. */
-    .cliff,
-    .climb {
-        margin-top: clamp(3.5rem, 8vw, 6.5rem);
+    /* IV. Research: an index of the lab's reports, a track to a block. The track stands on the
+       left, its reports run down the right, one line and one figure apiece, set the way the
+       contents of the page are set. */
+    .research .heading {
+        grid-column: 1 / span 6;
     }
 
-    .climb {
-        position: relative;
+    .terms {
+        grid-column: 8 / -1;
+        align-self: end;
+        max-width: 19em;
+        padding-bottom: 0.2em;
+        font-size: clamp(1.25rem, 1.7vw, 1.5rem);
+        color: var(--dim);
     }
 
-    .climb ol {
-        --step: clamp(1px, 0.2vw, 2.7px);
-    }
-
-    .climb .score {
-        font-size: clamp(1rem, 4.9vw, 4.25rem);
-    }
-
-    /* What the verifier threw out is the only brass in the figure. It stands in the corner the
-       climb leaves empty. */
-    .caught {
-        position: absolute;
-        top: 0.2rem;
-        left: 0;
-        display: flex;
-        align-items: center;
-        gap: 0.9rem;
-        max-width: 46%;
-        font-family: var(--sans);
-        font-size: 0.875rem;
-        font-weight: 450;
-        line-height: 1.35;
-        letter-spacing: 0.01em;
-        color: var(--sig);
-    }
-
-    .marks {
-        display: inline-flex;
-        flex: none;
-        gap: 0.5rem;
-    }
-
-    .marks i {
-        width: 0.5rem;
-        height: 0.5rem;
-        background: var(--sig);
-        transform: rotate(45deg);
-    }
-
-    .cliff ol,
-    .climb ol {
-        display: grid;
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-        column-gap: clamp(0.4rem, 1.6vw, 1.75rem);
+    .lanes,
+    .entries {
         margin: 0;
         padding: 0;
         list-style: none;
     }
 
-    .cliff ol {
-        --step: clamp(7px, 1.35vw, 18px);
-    }
-
-    .cliff li,
-    .climb li {
-        display: flex;
-        flex-direction: column;
-        padding-top: calc(var(--drop) * var(--step));
-    }
-
-    .score {
-        padding-bottom: 0.18em;
-        border-bottom: 1px solid var(--line-strong);
-        font-size: clamp(1.5rem, 5.6vw, 5rem);
-        font-weight: 300;
-        line-height: 1;
-        letter-spacing: -0.035em;
-        font-variant-numeric: lining-nums tabular-nums;
-    }
-
-    .fell .score {
-        color: var(--sig);
-        border-bottom-color: var(--sig);
-    }
-
-    .fmt,
-    .bpw {
-        font-family: var(--mono);
-        font-size: 0.75rem;
-        line-height: 1.35;
-        letter-spacing: -0.01em;
-    }
-
-    .fmt {
-        margin-top: 0.8rem;
-        color: var(--fg);
-    }
-
-    .bpw {
-        color: var(--dim);
-    }
-
-    .cliff .caption,
-    .climb .caption {
-        margin-top: 2.25rem;
-        max-width: 36rem;
-    }
-
-    .climb .caption {
-        max-width: 40rem;
-    }
-
-    .report .split {
+    .lanes {
         margin-top: clamp(3.5rem, 7vw, 5.5rem);
-        padding-top: clamp(2.25rem, 4vw, 3rem);
+    }
+
+    .lane {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        column-gap: clamp(1.25rem, 2.4vw, 2.5rem);
+        row-gap: 1.1rem;
+        align-items: start;
+        padding-block: 1.75rem 1.5rem;
         border-top: 1px solid var(--line);
     }
 
-    .summary {
-        grid-column: 1 / span 6;
+    .lane-head {
+        grid-column: 1 / span 4;
+        padding-top: 0.8rem;
     }
 
-    .go {
-        grid-column: 8 / -1;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.9rem;
-    }
-
-    .read {
-        font-size: clamp(1.5rem, 2.4vw, 2rem);
-        line-height: 1.15;
-        letter-spacing: -0.015em;
-        text-decoration: underline;
-        text-decoration-color: var(--acc);
-        text-decoration-thickness: 1px;
-        text-underline-offset: 0.24em;
-        transition: color 0.18s ease;
-    }
-
-    .read:hover {
+    .lane-no {
+        font-family: var(--sans);
+        font-size: 0.8125rem;
+        font-weight: 500;
+        letter-spacing: 0.012em;
         color: var(--acc);
     }
 
-    .all {
+    .lane h3 {
+        margin-top: 0.45rem;
+        font-size: 1.375rem;
+        font-weight: 400;
+        line-height: 1.2;
+    }
+
+    .lane h3 a {
+        transition: color 0.18s ease;
+    }
+
+    .lane h3 a:hover {
+        color: var(--acc);
+    }
+
+    .lane-head .label {
+        margin-top: 0.55rem;
+    }
+
+    .entries {
+        grid-column: 5 / -1;
+    }
+
+    .entries li + li {
+        border-top: 1px solid var(--line);
+    }
+
+    /* One report: its number, its title, a leader out to its date, and under the title the one
+       figure to take away. A long title turns the line and the date stays on the first. */
+    .entry {
+        display: grid;
+        grid-template-columns: 3.1rem auto minmax(1.5rem, 1fr) auto;
+        column-gap: 0.9rem;
+        align-items: baseline;
+        padding-block: 0.8rem 1rem;
+    }
+
+    .e-no {
+        font-size: 1rem;
+        letter-spacing: 0.02em;
+        color: var(--dim);
+        white-space: nowrap;
+    }
+
+    .e-title {
+        font-size: 1.375rem;
+        line-height: 1.2;
+        text-wrap: balance;
+        transition: color 0.18s ease;
+    }
+
+    .entry:hover .e-title {
+        color: var(--acc);
+    }
+
+    .e-dots {
+        height: 2px;
+        margin-bottom: 0.3em;
+        background-image: radial-gradient(circle, var(--line-strong) 0.6px, transparent 0.9px);
+        background-size: 7px 2px;
+        background-repeat: repeat-x;
+    }
+
+    .e-date {
         font-family: var(--sans);
-        font-size: 0.9375rem;
+        font-size: 0.875rem;
+        color: var(--dim);
+        white-space: nowrap;
+    }
+
+    .e-take {
+        grid-column: 2 / -1;
+        margin-top: 0.4rem;
+        font-size: 1rem;
+        line-height: 1.45;
+        color: var(--dim);
+    }
+
+    .e-take b {
+        margin-right: 0.7em;
+        font-family: var(--mono);
+        font-size: 0.8125rem;
         font-weight: 450;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.01em;
+        color: var(--fg);
+        white-space: nowrap;
+    }
+
+    .more {
+        padding-block: 0.9rem 0.4rem;
+        font-family: var(--sans);
+        font-size: 0.875rem;
+    }
+
+    .archive {
+        padding-top: 1.75rem;
+        border-top: 1px solid var(--line);
+        font-size: 1.375rem;
+        line-height: 1.2;
+    }
+
+    .archive a {
+        margin-left: calc((100% + clamp(1.25rem, 2.4vw, 2.5rem)) / 3);
     }
 
     /* V. Upstream */
@@ -770,8 +730,10 @@ const contents = [
         .split.flip > .text,
         .anumana .name,
         .anumana .text,
-        .summary,
-        .go,
+        .research .heading,
+        .terms,
+        .lane-head,
+        .entries,
         .proof,
         .upstream .text,
         .also .label,
@@ -798,31 +760,45 @@ const contents = [
         .c-kind {
             max-width: 9.5rem;
         }
+
+        .lane-head {
+            padding-top: 0;
+        }
+
+        .archive a {
+            margin-left: 0;
+        }
     }
 
     @media (max-width: 40rem) {
-        .fmt,
-        .rate {
-            display: none;
+        /* On a phone a report's number and date share the line over its title. */
+        .entry {
+            grid-template-columns: auto minmax(1.5rem, 1fr) auto;
+            column-gap: 0.7rem;
         }
 
-        .bpw,
-        .gen {
-            margin-top: 0.6rem;
-            font-size: 0.6875rem;
+        .e-no {
+            grid-area: 1 / 1;
+            font-size: 0.9375rem;
         }
 
-        /* On a phone the climb leaves no corner to stand in, so the catches go under the title. */
-        .gen {
-            display: block;
-            color: var(--dim);
+        .e-dots {
+            grid-area: 1 / 2;
         }
 
-        .caught {
-            position: static;
-            max-width: none;
-            margin-bottom: 2rem;
+        .e-date {
+            grid-area: 1 / 3;
             font-size: 0.8125rem;
+        }
+
+        .e-title {
+            grid-area: 2 / 1 / 3 / -1;
+            margin-top: 0.45rem;
+            font-size: 1.25rem;
+        }
+
+        .e-take {
+            grid-area: 3 / 1 / 4 / -1;
         }
 
         .contents a {
