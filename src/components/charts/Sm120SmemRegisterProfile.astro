@@ -1,0 +1,731 @@
+---
+// Fig. 2 of Report No. 3, drawn on the page: what each of the 15 compiled sm_120a cubins asks of
+// the hardware. Five formats, three tile widths each, read three ways: dynamic shared memory
+// against the 99 KB ceiling, registers a thread with the spill counters beside them, and the
+// Nsight Compute readings. The ceiling is the one brass line in the figure, because it is the
+// limit and nothing here crosses it.
+import "./chart.css";
+import { cta, cubins, smemCapBytes, smemCapKb, type Cubin } from "../../data/sm120-moe-lora";
+import { num, pct } from "./sm120";
+
+interface Cell {
+    text: string;
+    more?: boolean;
+}
+
+interface View {
+    id: string;
+    label: string;
+    over: string;
+    span: number;
+    ticks: { label: string; value: number }[];
+    heads: { text: string; more?: boolean }[];
+    bars: (cubin: Cubin) => { tone: string; value: number }[];
+    cells: (cubin: Cubin) => Cell[];
+}
+
+// The ceiling stands at 96 percent of the width, so the room left under it can be seen.
+const smemSpan = smemCapBytes / 0.96;
+const percent = (value: number) => `${value.toFixed(2)}%`;
+
+const views: View[] = [
+    {
+        id: "smem",
+        label: "SMEM vs 99 KB Cap",
+        over: "dynamic shared memory per CTA",
+        span: smemSpan,
+        ticks: [0, 20, 40, 60, 80].map((kb) => ({ label: kb === 0 ? "0" : `${kb} KB`, value: kb * 1024 })),
+        heads: [{ text: "SMEM, B" }, { text: "% of cap", more: true }, { text: "headroom, B" }],
+        bars: (c) => [{ tone: "ours", value: c.smem_bytes }],
+        cells: (c) => [{ text: num(c.smem_bytes) }, { text: percent(c.smem_pct_of_99kb), more: true }, { text: num(c.smem_headroom_bytes) }],
+    },
+    {
+        id: "regs",
+        label: "Registers & 0 B Spill",
+        over: "registers per thread",
+        span: 180,
+        ticks: [0, 40, 80, 120, 160].map((value) => ({ label: String(value), value })),
+        heads: [{ text: "regs / thread" }, { text: "STACK / LOCAL, B" }, { text: "LocalLD / LocalST", more: true }],
+        bars: (c) => [{ tone: "ours", value: c.regs_per_thread }],
+        cells: (c) => [{ text: num(c.regs_per_thread) }, { text: `${c.stack_bytes} / ${c.local_bytes}` }, { text: `${c.local_ld_insts} / ${c.local_st_insts}`, more: true }],
+    },
+    {
+        id: "ncu",
+        label: "NCU Tensor / DRAM / Warps %",
+        over: "Nsight Compute, percent",
+        span: 80,
+        ticks: [0, 20, 40, 60, 80].map((value) => ({ label: String(value), value })),
+        heads: [{ text: "Tensor%" }, { text: "DRAM%", more: true }, { text: "Warps%" }],
+        bars: (c) => [
+            { tone: "ours thin", value: c.tensor_pct },
+            { tone: "held thin", value: c.warps_pct },
+            { tone: "quiet thin", value: c.dram_pct },
+        ],
+        cells: (c) => [{ text: percent(c.tensor_pct) }, { text: percent(c.dram_pct), more: true }, { text: percent(c.warps_pct) }],
+    },
+];
+
+const tiles = [
+    { id: "all", label: `All ${cubins.length} cubins` },
+    { id: "8", label: "N=8 (decode)" },
+    { id: "64", label: "N=64 (mid)" },
+    { id: "128", label: "N=128 (prefill)" },
+];
+
+const formats = [...new Set(cubins.map((cubin) => cubin.format))];
+const groups = formats.map((format) => ({ format, cubins: cubins.filter((cubin) => cubin.format === format) }));
+
+// The figure opens on the cubin with the least room under the ceiling.
+const tightest = cubins.reduce((a, b) => (b.smem_headroom_bytes < a.smem_headroom_bytes ? b : a));
+const opening = { view: "smem", tile: "all", cubin: tightest.id };
+const capAt = pct(smemCapBytes / smemSpan);
+
+const clean = cubins.filter((c) => c.stack_bytes === 0 && c.local_bytes === 0 && c.local_ld_insts === 0 && c.local_st_insts === 0).length;
+const regime = (cubin: Cubin) => (cubin.regime === "mid-batch" ? "mid" : cubin.regime);
+---
+
+<figure class="chart srp" data-readout="sm120_smem_register_profile" data-switch="sm120_smem_register_profile" data-view={opening.view} data-tile={opening.tile}>
+    <div class="sheet">
+        <div class="top">
+            <p class="title">
+                <b class="chart-title">SM120 cubin resource budget, all {cubins.length} compiled kernels</b>
+                <i class="chart-note">against the {smemCapKb} KB per-CTA shared memory cap, with zero spills</i>
+            </p>
+            <div class="controls">
+                <p class="chart-switch" role="group" aria-label="Reading">
+                    <span>Reading</span>
+                    {
+                        views.map((view) => (
+                            <button type="button" data-set="view" data-to={view.id} aria-pressed={view.id === opening.view ? "true" : "false"}>
+                                {view.label}
+                            </button>
+                        ))
+                    }
+                </p>
+                <p class="chart-switch" role="group" aria-label="Tile width">
+                    <span>Tile width</span>
+                    {
+                        tiles.map((tile) => (
+                            <button type="button" class="chart-num" data-set="tile" data-to={tile.id} aria-pressed={tile.id === opening.tile ? "true" : "false"}>
+                                {tile.label}
+                            </button>
+                        ))
+                    }
+                </p>
+            </div>
+        </div>
+
+        <div class="stage">
+            {
+                views.map((view) => (
+                    <section class="view" data-v={view.id} style={`--cap: ${capAt}`}>
+                        <div class="line head">
+                            <p class="h-fmt">format</p>
+                            <p class="h-tile">tile</p>
+                            <p class="over">
+                                <span>{view.over}</span>
+                                {view.id === "smem" && (
+                                    <span class="cap">
+                                        {smemCapKb} KB cap <span class="chart-num">({num(smemCapBytes)} B)</span>
+                                    </span>
+                                )}
+                            </p>
+                            {view.heads.map((head) => (
+                                <p class:list={["r", { more: head.more }]}>{head.text}</p>
+                            ))}
+                        </div>
+                        <ol class="groups">
+                            {groups.map((group) => (
+                                <li class="group">
+                                    <p class="fmt chart-num">{group.format}</p>
+                                    <ol class="rows">
+                                        {group.cubins.map((cubin) => (
+                                            <li class="line row" data-n={cubin.tile_n} data-option={cubin.id} data-on={cubin.id === opening.cubin || undefined}>
+                                                <p class="who">
+                                                    <button type="button" data-option={cubin.id} aria-pressed={cubin.id === opening.cubin ? "true" : "false"}>
+                                                        <span class="sr-only">{cubin.format} </span>
+                                                        <span class="chart-num">N={cubin.tile_n}</span> <span class="regime">{regime(cubin)}</span>
+                                                    </button>
+                                                </p>
+                                                <p class="plot" aria-hidden="true">
+                                                    {view.bars(cubin).map((bar) => (
+                                                        <i class={`bar ${bar.tone}`} style={`--w: ${pct(bar.value / view.span)}`} />
+                                                    ))}
+                                                </p>
+                                                {view.cells(cubin).map((cell, i) => (
+                                                    <p class:list={["val chart-num", { lead: i === 0, more: cell.more }]}>{cell.text}</p>
+                                                ))}
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </li>
+                            ))}
+                        </ol>
+                        <div class="line axis" aria-hidden="true">
+                            <p class="scale chart-num">
+                                {view.ticks.map((tick, i) => (
+                                    <span class:list={["tick", { first: i === 0 }]} style={`--at: ${pct(tick.value / view.span)}`}>
+                                        <b>{tick.label}</b>
+                                    </span>
+                                ))}
+                            </p>
+                        </div>
+                    </section>
+                ))
+            }
+        </div>
+
+        <div class="foot">
+            <p class="proof chart-num">
+                <b>
+                    {clean} / {cubins.length} cubins
+                </b>
+                <span>STACK = 0 B</span>
+                <span>LOCAL = 0 B</span>
+                <span>LocalLD = 0</span>
+                <span>LocalST = 0</span>
+            </p>
+            <p class="key">
+                <span class="of-smem">
+                    <i class="k ours" aria-hidden="true"></i>
+                    dynamic SMEM
+                </span>
+                <span class="of-smem cap-k">
+                    <i class="k cap-line" aria-hidden="true"></i>
+                    {smemCapKb} KB cap, {num(smemCapBytes)} B
+                </span>
+                <span class="of-regs">
+                    <i class="k ours" aria-hidden="true"></i>
+                    registers per thread
+                </span>
+                <span class="of-ncu">
+                    <i class="k ours thin" aria-hidden="true"></i>
+                    Tensor%
+                </span>
+                <span class="of-ncu">
+                    <i class="k held thin" aria-hidden="true"></i>
+                    Warps%
+                </span>
+                <span class="of-ncu">
+                    <i class="k quiet thin" aria-hidden="true"></i>
+                    DRAM%
+                </span>
+                <span class="chart-hint">
+                    <span class="mouse">Point at</span>
+                    <span class="touch">Tap</span> a cubin for its whole budget.
+                </span>
+            </p>
+            <div class="chart-readout">
+                {
+                    cubins.map((cubin) => (
+                        <div class="chart-pane" data-pane={cubin.id} data-off={cubin.id !== opening.cubin || undefined}>
+                            <p class="chart-at">
+                                <b class="chart-num">{cubin.id}</b>
+                                <span>
+                                    <span class="chart-num">cta_n={cubin.tile_n}</span>, {cubin.regime} tile, {cta.threads} threads in {cta.warps} warps per CTA
+                                    {cubin.id === tightest.id && <>, the tightest fit of the {cubins.length}</>}
+                                </span>
+                            </p>
+                            <dl>
+                                <div>
+                                    <dt>dynamic SMEM</dt>
+                                    <dd>
+                                        {num(cubin.smem_bytes)} B ({cubin.smem_kb.toFixed(1)} KB)
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>of the {smemCapKb} KB cap</dt>
+                                    <dd>{percent(cubin.smem_pct_of_99kb)}</dd>
+                                </div>
+                                <div>
+                                    <dt>headroom</dt>
+                                    <dd>{num(cubin.smem_headroom_bytes)} B</dd>
+                                </div>
+                                <div>
+                                    <dt>registers / thread</dt>
+                                    <dd>{cubin.regs_per_thread}</dd>
+                                </div>
+                                <div>
+                                    <dt>STACK / LOCAL</dt>
+                                    <dd>
+                                        {cubin.stack_bytes} B / {cubin.local_bytes} B
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>LocalLD / LocalST</dt>
+                                    <dd>
+                                        {cubin.local_ld_insts} / {cubin.local_st_insts}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>Tensor%</dt>
+                                    <dd>{percent(cubin.tensor_pct)}</dd>
+                                </div>
+                                <div>
+                                    <dt>DRAM%</dt>
+                                    <dd>{percent(cubin.dram_pct)}</dd>
+                                </div>
+                                <div>
+                                    <dt>Warps%</dt>
+                                    <dd>{percent(cubin.warps_pct)}</dd>
+                                </div>
+                                <div>
+                                    <dt>Stage 4 rel_l2</dt>
+                                    <dd>{cubin.stage4_rel_l2.toFixed(6)}</dd>
+                                </div>
+                            </dl>
+                        </div>
+                    ))
+                }
+            </div>
+        </div>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. 2</b>Resource usage of every compiled .sm_120a.cubin from cuobjdump --dump-resource-usage, with Nsight Compute counters on the small Stage 4 validation shapes (roofline_spills.txt).
+        Dynamic shared memory runs from {num(Math.min(...cubins.map((c) => c.smem_bytes)))} B to {num(tightest.smem_bytes)} B ({tightest.id}, {percent(tightest.smem_pct_of_99kb)} of the cap with {
+            num(tightest.smem_headroom_bytes)
+        } B of headroom).
+    </figcaption>
+</figure>
+
+<script>
+    import "./readout";
+    import "./controls";
+</script>
+
+<style>
+    /* A figure in the text may run wider than the reading column, centred on it. */
+    .srp {
+        --c-fmt: 3.6rem;
+        --c-tile: 6.4rem;
+        --c-val: 6.6rem;
+        --col-gap: 1rem;
+        width: min(100vw - 2 * var(--gutter), 60rem);
+        margin: 2.4rem 0 2.6rem 50%;
+        transform: translateX(-50%);
+    }
+
+    .sheet {
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .top {
+        padding-block: 1.25rem 1.1rem;
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+    }
+
+    .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.8rem 3rem;
+        margin-top: 1.1rem;
+    }
+
+    /* The three readings lie in one cell, so changing the one that shows never moves a line. */
+    .stage {
+        display: grid;
+    }
+
+    .view {
+        grid-area: 1 / 1;
+        min-width: 0;
+    }
+
+    .srp:not([data-view="smem"]) .view[data-v="smem"],
+    .srp:not([data-view="regs"]) .view[data-v="regs"],
+    .srp:not([data-view="ncu"]) .view[data-v="ncu"] {
+        visibility: hidden;
+    }
+
+    /* One set of columns for the head, every row and the axis. A row sits inside its format's
+       group, which takes the first column, so its own columns start at the second. */
+    .line {
+        display: grid;
+        grid-template-columns: var(--c-tile) minmax(0, 1fr) repeat(3, var(--c-val));
+        column-gap: var(--col-gap);
+        align-items: center;
+    }
+
+    .head,
+    .axis {
+        grid-template-columns: var(--c-fmt) var(--c-tile) minmax(0, 1fr) repeat(3, var(--c-val));
+    }
+
+    .head {
+        align-items: end;
+        padding-block: 0.6rem;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    .r,
+    .val {
+        text-align: right;
+    }
+
+    /* Over the plot: what the bars measure, and the name of the brass line where it stands. */
+    .over {
+        position: relative;
+    }
+
+    .cap {
+        position: absolute;
+        right: calc((100 - var(--cap)) * 1% + 0.45rem);
+        bottom: 0;
+        white-space: nowrap;
+        color: var(--sig);
+    }
+
+    .cap .chart-num {
+        font-size: 0.6875rem;
+    }
+
+    .groups,
+    .rows {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .groups {
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .group {
+        display: grid;
+        grid-template-columns: var(--c-fmt) minmax(0, 1fr);
+        column-gap: var(--col-gap);
+        margin: 0;
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .group:last-child {
+        border-bottom: 0;
+    }
+
+    .fmt {
+        padding-top: 0.42rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .row {
+        height: 30px;
+        margin: 0;
+        border-bottom: 1px solid var(--line);
+        transition: opacity 0.15s;
+    }
+
+    .row:last-child {
+        border-bottom: 0;
+    }
+
+    .row[data-on] {
+        background: var(--live-wash);
+    }
+
+    /* A tile width picked from the switch leaves the other rows in place, dimmed. */
+    .srp[data-tile="8"] .row:not([data-n="8"]),
+    .srp[data-tile="64"] .row:not([data-n="64"]),
+    .srp[data-tile="128"] .row:not([data-n="128"]) {
+        opacity: 0.24;
+    }
+
+    .who button {
+        margin: 0;
+        padding: 0.2rem 0;
+        font: inherit;
+        font-size: 0.75rem;
+        text-align: left;
+        color: var(--fg);
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        border-radius: 0;
+        cursor: pointer;
+    }
+
+    .regime {
+        color: var(--dim);
+    }
+
+    .plot {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        justify-content: center;
+        align-self: stretch;
+    }
+
+    .view[data-v="smem"] .plot::before {
+        position: absolute;
+        inset-block: 0;
+        left: calc(var(--cap) * 1%);
+        width: 1px;
+        content: "";
+        background: var(--sig);
+    }
+
+    .bar {
+        width: calc(var(--w) * 1%);
+        height: 8px;
+    }
+
+    .bar.thin {
+        height: 4px;
+    }
+
+    .bar.ours,
+    .k.ours {
+        background: var(--fg);
+    }
+
+    .bar.held,
+    .k.held {
+        background: var(--held);
+    }
+
+    .bar.quiet,
+    .k.quiet {
+        background: var(--quiet);
+    }
+
+    .val {
+        font-size: 0.75rem;
+        color: var(--held);
+    }
+
+    .val.lead {
+        font-weight: 600;
+        color: var(--fg);
+    }
+
+    .axis {
+        align-items: start;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .scale {
+        position: relative;
+        grid-column: 3;
+        height: 2rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .tick {
+        position: absolute;
+        top: 0;
+        left: calc(var(--at) * 1%);
+        height: 5px;
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .tick b {
+        position: absolute;
+        top: 0.6rem;
+        left: 0;
+        font-weight: 400;
+        line-height: 1;
+        white-space: nowrap;
+        transform: translateX(-50%);
+    }
+
+    .foot {
+        padding-block: 1rem 1.3rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    /* The verification strip: one count, and the four counters that all read zero. */
+    .proof {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.3rem 0;
+        font-size: 0.75rem;
+        color: var(--held);
+    }
+
+    .proof b {
+        margin-right: 1.1rem;
+        font-weight: 600;
+        color: var(--fg);
+    }
+
+    .proof span {
+        padding-inline: 1.1rem;
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 1.6rem;
+        margin-top: 0.9rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .key > span:not(.chart-hint) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .srp:not([data-view="smem"]) .of-smem,
+    .srp:not([data-view="regs"]) .of-regs,
+    .srp:not([data-view="ncu"]) .of-ncu {
+        display: none;
+    }
+
+    .k {
+        width: 1.4rem;
+        height: 8px;
+    }
+
+    .k.thin {
+        height: 4px;
+    }
+
+    .k.cap-line {
+        width: 1px;
+        height: 14px;
+        margin-inline: 0.3rem;
+        background: var(--sig);
+    }
+
+    .cap-k {
+        color: var(--sig);
+    }
+
+    .key .chart-hint {
+        margin-left: auto;
+    }
+
+    .chart-readout {
+        margin-top: 1rem;
+    }
+
+    .chart-at .chart-num {
+        font-size: 0.75rem;
+    }
+
+    .chart-at b.chart-num {
+        font-size: 0.8125rem;
+    }
+
+    .chart-pane dl {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.6rem 1rem;
+        margin-top: 0.8rem;
+    }
+
+    @media (max-width: 50rem) {
+        .srp {
+            --c-fmt: 3.2rem;
+            --c-tile: 5.4rem;
+            --c-val: 5.4rem;
+            --col-gap: 0.8rem;
+        }
+
+        .key .chart-hint {
+            margin-left: 0;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    /* On a phone the format stands over its three rows, a row keeps its tile width, its bar and
+       two numerals, and the third numeral is in the readout. */
+    @media (max-width: 36rem) {
+        .srp {
+            --c-tile: 2.9rem;
+            --c-val: 3.7rem;
+            --col-gap: 0.6rem;
+        }
+
+        .line,
+        .head,
+        .axis {
+            grid-template-columns: var(--c-tile) minmax(0, 1fr) repeat(2, var(--c-val));
+        }
+
+        .h-fmt,
+        .more,
+        .regime {
+            display: none;
+        }
+
+        .h-tile {
+            visibility: hidden;
+        }
+
+        .head {
+            font-size: 0.625rem;
+        }
+
+        .over > span:first-child {
+            display: none;
+        }
+
+        .view:not([data-v="smem"]) .over > span:first-child {
+            display: inline;
+        }
+
+        .group {
+            display: block;
+        }
+
+        .fmt {
+            padding-block: 0.5rem 0.1rem;
+        }
+
+        .val {
+            font-size: 0.6875rem;
+        }
+
+        .scale {
+            grid-column: 2;
+        }
+
+        .proof {
+            display: grid;
+            grid-template-columns: repeat(2, max-content);
+            gap: 0.3rem 1.6rem;
+        }
+
+        .proof b {
+            grid-column: 1 / -1;
+            margin-right: 0;
+        }
+
+        .proof span {
+            padding-inline: 0;
+            border-left: 0;
+        }
+
+        .key .chart-hint {
+            flex-basis: 100%;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>

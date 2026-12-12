@@ -1,0 +1,1004 @@
+---
+// Fig. 1 of Report No. 3, drawn on the page: live SGLang serving of Qwen3-30B-A3B-NVFP4 on
+// Blackwell sm_120, the native SM120 CuTeDSL kernels against Marlin LoRA at every rank and
+// adapter count that was run. A row is one configuration, with our bar over Marlin's. The dashed
+// line is the stock server with LoRA switched off, and the hatched bar is our own server answering
+// requests that carry no adapter. Four metrics and three batch sizes are four by three views of
+// the same 28 points, and brass marks every reading where the CuTeDSL path is the slower one.
+import "./chart.css";
+import { serving, servingSetup, type ServingPoint, type ServingScenario } from "../../data/sm120-moe-lora";
+import { num, pct, signedPct, tickPlaces, ticksTo, times } from "./sm120";
+
+interface Metric {
+    id: string;
+    label: string;
+    unit: string;
+    places: number;
+    lower: boolean;
+    read: (point: ServingPoint) => number;
+    ratio: (scenario: ServingScenario) => number | undefined;
+    against: string;
+    // Whether a ratio says the CuTeDSL path lost.
+    behind: (ratio: number) => boolean;
+}
+
+const metrics: Metric[] = [
+    { id: "decode", label: "Decode tok/s", unit: "tok/s", places: 1, lower: false, read: (p) => p.decode_tok_s, ratio: (s) => s.decode_speedup_vs_marlin, against: "vs Marlin", behind: (r) => r < 1 },
+    { id: "itl", label: "ITL p50", unit: "ms", places: 2, lower: true, read: (p) => p.itl_p50_ms, ratio: (s) => s.itl_speedup_vs_marlin, against: "vs Marlin", behind: (r) => r < 1 },
+    { id: "ttft", label: "TTFT p50", unit: "ms", places: 2, lower: true, read: (p) => p.ttft_p50_ms, ratio: (s) => s.ttft_ratio_vs_marlin, against: "CuTeDSL / Marlin", behind: (r) => r > 1 },
+    { id: "e2e", label: "E2E tok/s", unit: "tok/s", places: 1, lower: false, read: (p) => p.e2e_tok_s, ratio: (s) => s.e2e_speedup_vs_marlin, against: "vs Marlin", behind: (r) => r < 1 },
+];
+
+// Every configuration, in the order of the batch size that ran them all.
+const widest = serving.reduce((a, b) => (b.scenarios.length > a.scenarios.length ? b : a));
+const scenarios = widest.scenarios.map(({ id, label, note }) => ({ id, label, note }));
+const batches = serving.map((block) => block.batch);
+const opening = { metric: "decode", batch: String(widest.batch), scenario: "r16_a8" };
+const notes = scenarios.filter((scenario) => scenario.note);
+
+const views = metrics.flatMap((metric) =>
+    serving.map((block) => {
+        const points = block.scenarios.flatMap((scenario) => (scenario.marlin ? [scenario.cutedsl, scenario.marlin] : [scenario.cutedsl]));
+        const top = Math.max(metric.read(block.stock), ...points.map(metric.read));
+        const ticks = ticksTo(top);
+        const span = Math.max(top * 1.03, ticks[ticks.length - 1]);
+        const at = (value: number) => pct(value / span);
+        return {
+            metric,
+            batch: block.batch,
+            stock: metric.read(block.stock),
+            stockAt: at(metric.read(block.stock)),
+            ticks: ticks.map((tick) => ({ tick, at: at(tick) })),
+            places: tickPlaces(ticks),
+            rows: scenarios.map((scenario) => {
+                const found = block.scenarios.find((each) => each.id === scenario.id);
+                if (!found) return { scenario, found: undefined };
+                const ratio = found.marlin ? metric.ratio(found) : undefined;
+                return {
+                    scenario,
+                    found,
+                    ours: metric.read(found.cutedsl),
+                    marlin: found.marlin ? metric.read(found.marlin) : undefined,
+                    oursAt: at(metric.read(found.cutedsl)),
+                    marlinAt: found.marlin ? at(metric.read(found.marlin)) : undefined,
+                    ratio,
+                    behind: ratio !== undefined && metric.behind(ratio),
+                    stockPct: metric.id === "decode" ? found.vs_stock_no_lora_decode_pct : undefined,
+                };
+            }),
+        };
+    }),
+);
+
+const backends = [
+    { name: "SM120 CuTeDSL", ours: true, of: (scenario: ServingScenario) => scenario.cutedsl },
+    { name: "Marlin LoRA", ours: false, of: (scenario: ServingScenario) => scenario.marlin },
+];
+
+// The four readings a reader should not have to hunt for, the last of them the one that goes
+// against us.
+const at = (batch: number, id: string) => serving.find((block) => block.batch === batch)?.scenarios.find((scenario) => scenario.id === id);
+const b32 = serving.find((block) => block.batch === 32);
+const [a1, a8, base] = [at(32, "r16_a1"), at(32, "r16_a8"), at(32, "cutedsl_base_nolora_req")];
+const [one, eight] = [at(1, "r16_a1"), at(8, "r16_a1")];
+if (!b32 || !a1?.marlin || !a8?.marlin || !base || !one?.marlin || !eight?.marlin) throw new Error("The serving figure reads the B=32, B=8 and B=1 rank-16 points, and one of them is missing.");
+const callouts = [
+    {
+        lead: times(a8.decode_speedup_vs_marlin ?? 0),
+        text: `vs Marlin at r=16, 8 adapters (${num(a8.cutedsl.decode_tok_s, 1)} vs ${num(a8.marlin.decode_tok_s, 1)} tok/s, B=32)`,
+    },
+    {
+        lead: signedPct(a8.vs_stock_no_lora_decode_pct, 1),
+        text: `above the stock no-LoRA decode ceiling at 8 concurrent adapters (${signedPct(a1.vs_stock_no_lora_decode_pct, 1)} at 1 adapter)`,
+    },
+    {
+        lead: num(base.cutedsl.decode_tok_s, 1),
+        text: `tok/s from base CuTeDSL with no LoRA requests (${signedPct(base.vs_stock_no_lora_decode_pct, 1)} vs stock ${num(b32.stock.decode_tok_s, 1)} tok/s)`,
+    },
+    {
+        lead: "TTFT",
+        slow: true,
+        text: `Marlin is faster on TTFT at B=1 (${num(one.marlin.ttft_p50_ms, 1)} vs ${num(one.cutedsl.ttft_p50_ms, 1)} ms) and B=8 (${num(eight.marlin.ttft_p50_ms, 1)} vs ${num(eight.cutedsl.ttft_p50_ms, 1)} ms). CuTeDSL wins TTFT at B=32 (${num(a1.cutedsl.ttft_p50_ms, 1)} vs ${num(a1.marlin.ttft_p50_ms, 1)} ms).`,
+    },
+];
+---
+
+<figure class="chart e2m" data-readout="sm120_e2e_multilora" data-switch="sm120_e2e_multilora" data-metric={opening.metric} data-batch={opening.batch}>
+    <div class="sheet">
+        <div class="top">
+            <p class="title">
+                <b class="chart-title">Live Multi-LoRA serving on Qwen3-30B-A3B-NVFP4, Blackwell sm_120</b>
+                <i class="chart-note">SM120 native CuTeDSL against Marlin LoRA, by rank and concurrent adapters</i>
+            </p>
+            <div class="controls">
+                <p class="chart-switch" role="group" aria-label="Metric">
+                    <span>Metric</span>
+                    {
+                        metrics.map((metric) => (
+                            <button type="button" data-set="metric" data-to={metric.id} aria-pressed={metric.id === opening.metric ? "true" : "false"}>
+                                {metric.label}
+                            </button>
+                        ))
+                    }
+                </p>
+                <p class="chart-switch" role="group" aria-label="Concurrent requests">
+                    <span>Concurrent requests</span>
+                    {
+                        batches.map((batch) => (
+                            <button type="button" class="chart-num" data-set="batch" data-to={String(batch)} aria-pressed={String(batch) === opening.batch ? "true" : "false"}>
+                                B={batch}
+                            </button>
+                        ))
+                    }
+                </p>
+            </div>
+        </div>
+
+        <div class="split">
+            <div class="stage">
+                {
+                    views.map((view) => (
+                        <section class:list={["view", { stocked: view.metric.id === "decode" }]} data-m={view.metric.id} data-b={view.batch} style={`--stock: ${view.stockAt}`}>
+                            <div class="line head">
+                                <p class="h-who">configuration</p>
+                                <p class="over">
+                                    <span class:list={["ref", { left: view.stockAt > 50 }]}>
+                                        Stock no-LoRA <span class="long">(FlashInfer/TRT-LLM)</span> <b class="chart-num">{num(view.stock, view.metric.places)}</b>
+                                    </span>
+                                </p>
+                                <p class="r">
+                                    {view.metric.unit}
+                                    {view.metric.lower && <span class="long">, lower is better</span>}
+                                </p>
+                                <p class="r h-ratio">{view.metric.against}</p>
+                                {view.metric.id === "decode" && <p class="r h-stock">vs stock</p>}
+                            </div>
+                            <ol class="rows">
+                                {view.rows.map((row) => (
+                                    <li class:list={["line row", { behind: row.found && row.behind }]} data-option={row.scenario.id} data-on={row.scenario.id === opening.scenario || undefined}>
+                                        <p class="who">
+                                            <button type="button" data-option={row.scenario.id} aria-pressed={row.scenario.id === opening.scenario ? "true" : "false"}>
+                                                {row.scenario.label}
+                                                {row.scenario.note && <sup>*</sup>}
+                                            </button>
+                                        </p>
+                                        {row.found ? (
+                                            <>
+                                                <p class="plot" aria-hidden="true">
+                                                    <i class:list={["bar", row.found.kind === "paired" ? "ours" : "base"]} style={`--w: ${row.oursAt}`} />
+                                                    {row.marlinAt !== undefined && <i class="bar marlin" style={`--w: ${row.marlinAt}`} />}
+                                                </p>
+                                                <p class="vals chart-num">
+                                                    <b>
+                                                        <span class="sr-only">{row.found.kind === "paired" ? "SM120 CuTeDSL " : "CuTeDSL base, no LoRA requests "}</span>
+                                                        {num(row.ours, view.metric.places)}
+                                                    </b>
+                                                    {row.marlin !== undefined && (
+                                                        <span>
+                                                            <span class="sr-only">Marlin LoRA </span>
+                                                            {num(row.marlin, view.metric.places)}
+                                                        </span>
+                                                    )}
+                                                </p>
+                                                <div class="marks">
+                                                    <p class="ratio chart-num">
+                                                        {row.ratio !== undefined && (
+                                                            <>
+                                                                {times(row.ratio)}
+                                                                <span class="tag"> {view.metric.against}</span>
+                                                            </>
+                                                        )}
+                                                    </p>
+                                                    {row.stockPct !== undefined && (
+                                                        <p class:list={["stock chart-num", { under: row.stockPct < 0 }]}>
+                                                            {signedPct(row.stockPct)}
+                                                            <span class="tag"> vs stock</span>
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <p class="plot absent chart-note">No point at B={view.batch} in e2e_bench.json</p>
+                                        )}
+                                    </li>
+                                ))}
+                            </ol>
+                            <div class="line axis" aria-hidden="true">
+                                <p class="scale chart-num">
+                                    {view.ticks.map((each, i) => (
+                                        <span class:list={["tick", { first: i === 0 }]} style={`--at: ${each.at}`}>
+                                            <b>{num(each.tick, view.places)}</b>
+                                        </span>
+                                    ))}
+                                </p>
+                            </div>
+                        </section>
+                    ))
+                }
+            </div>
+
+            <ul class="callouts">
+                {
+                    callouts.map((callout) => (
+                        <li class:list={{ slow: callout.slow }}>
+                            <b class="chart-num">
+                                {callout.slow && <i class="tie" aria-hidden="true" />}
+                                {callout.lead}
+                            </b>
+                            <span class="chart-note">{callout.text}</span>
+                        </li>
+                    ))
+                }
+            </ul>
+        </div>
+
+        <div class="foot">
+            <p class="key">
+                <span>
+                    <i class="k ours" aria-hidden="true"></i>
+                    SM120 CuTeDSL, LoRA fused
+                </span>
+                <span>
+                    <i class="k marlin" aria-hidden="true"></i>
+                    Marlin LoRA
+                </span>
+                <span>
+                    <i class="k base" aria-hidden="true"></i>
+                    CuTeDSL base, no LoRA requests
+                </span>
+                <span>
+                    <i class="k line-k" aria-hidden="true"></i>
+                    Stock no-LoRA (FlashInfer/TRT-LLM)
+                </span>
+                <span class="slow">
+                    <i class="tie" aria-hidden="true"></i>
+                    CuTeDSL behind
+                </span>
+                <span class="chart-hint">
+                    <span class="mouse">Point at</span>
+                    <span class="touch">Tap</span> a configuration for every metric.
+                </span>
+            </p>
+            {
+                notes.length > 0 && (
+                    <p class="starred">
+                        <sup>*</sup>
+                        {notes.map((scenario, i) => (
+                            <span>
+                                {scenario.label}: <span class="chart-num">{scenario.note}</span>
+                                {i < notes.length - 1 ? ". " : "."}
+                            </span>
+                        ))}
+                    </p>
+                )
+            }
+            <div class="chart-readout">
+                {
+                    scenarios.map((scenario) => (
+                        <div class="chart-pane" data-pane={scenario.id} data-off={scenario.id !== opening.scenario || undefined}>
+                            {serving.map((block) => {
+                                const found = block.scenarios.find((each) => each.id === scenario.id);
+                                return (
+                                    <div class="at" data-b={block.batch}>
+                                        <p class="chart-at">
+                                            <b>{scenario.label}</b>
+                                            <span>
+                                                <span class="chart-num">B={block.batch}</span> concurrent requests
+                                                {found?.note && <span class="chart-num">, {found.note}</span>}
+                                            </span>
+                                        </p>
+                                        {found ? (
+                                            <>
+                                                <div class="grid" role="table" aria-label={`${scenario.label} at B=${block.batch}`}>
+                                                    <p class="tr th" role="row">
+                                                        <span role="columnheader">backend</span>
+                                                        <span role="columnheader">decode, tok/s</span>
+                                                        <span role="columnheader">ITL p50, ms</span>
+                                                        <span role="columnheader">TTFT p50, ms</span>
+                                                        <span role="columnheader">E2E, tok/s</span>
+                                                        <span class="more" role="columnheader">
+                                                            peak VRAM, GB
+                                                        </span>
+                                                        <span class="more" role="columnheader">
+                                                            boot, s
+                                                        </span>
+                                                    </p>
+                                                    {[...backends.map((backend) => ({ name: found.kind === "paired" ? backend.name : "CuTeDSL base", ours: backend.ours, point: backend.of(found) })), { name: "Stock no-LoRA", ours: false, point: block.stock }].map(
+                                                        (line) =>
+                                                            line.point && (
+                                                                <p class:list={["tr", { ours: line.ours }]} role="row">
+                                                                    <span role="rowheader">{line.name}</span>
+                                                                    <span class="chart-num" role="cell">
+                                                                        {num(line.point.decode_tok_s, 1)}
+                                                                    </span>
+                                                                    <span class="chart-num" role="cell">
+                                                                        {num(line.point.itl_p50_ms, 2)}
+                                                                    </span>
+                                                                    <span class="chart-num" role="cell">
+                                                                        {num(line.point.ttft_p50_ms, 2)}
+                                                                    </span>
+                                                                    <span class="chart-num" role="cell">
+                                                                        {num(line.point.e2e_tok_s, 1)}
+                                                                    </span>
+                                                                    <span class="chart-num more" role="cell">
+                                                                        {num(line.point.peak_vram_gb, 2)}
+                                                                    </span>
+                                                                    <span class="chart-num more" role="cell">
+                                                                        {num(line.point.boot_s, 1)}
+                                                                    </span>
+                                                                </p>
+                                                            ),
+                                                    )}
+                                                </div>
+                                                <dl>
+                                                    {metrics.map((metric) => {
+                                                        const ratio = found.marlin ? metric.ratio(found) : undefined;
+                                                        return (
+                                                            ratio !== undefined && (
+                                                                <div>
+                                                                    <dt>
+                                                                        {metric.label} <span>{metric.against}</span>
+                                                                    </dt>
+                                                                    <dd class:list={{ slow: metric.behind(ratio) }}>{times(ratio, 4)}</dd>
+                                                                </div>
+                                                            )
+                                                        );
+                                                    })}
+                                                    <div>
+                                                        <dt>
+                                                            Decode tok/s <span>vs stock no-LoRA</span>
+                                                        </dt>
+                                                        <dd class:list={{ slow: found.vs_stock_no_lora_decode_pct < 0 }}>{signedPct(found.vs_stock_no_lora_decode_pct)}</dd>
+                                                    </div>
+                                                </dl>
+                                            </>
+                                        ) : (
+                                            <p class="chart-note">No point at B={block.batch} for this configuration in e2e_bench.json.</p>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ))
+                }
+            </div>
+        </div>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. 1</b>Live SGLang serving of {servingSetup.model} on one RTX PRO 6000 Blackwell Server Edition (sm_120, 96 GB): attention_backend={servingSetup.attention_backend}, CUDA graphs
+        on, about {servingSetup.prompt_tokens_approx} prompt tokens and {servingSetup.gen_tokens} generated tokens per request, 28 serving points. Every reading is a median across measured rounds.
+    </figcaption>
+</figure>
+
+<script>
+    import "./readout";
+    import "./controls";
+</script>
+
+<style>
+    .e2m {
+        --c-who: 10rem;
+        --c-val: 4.2rem;
+        --c-ratio: 6.6rem;
+        --c-stock: 4.8rem;
+        --col-gap: 1.1rem;
+    }
+
+    .sheet {
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .top {
+        padding-block: 1.25rem 1.1rem;
+    }
+
+    .title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+    }
+
+    .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.8rem 3rem;
+        margin-top: 1.1rem;
+    }
+
+    /* The bars on the left, and beside them the four readings to leave with. */
+    .split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 19rem);
+        column-gap: clamp(1.5rem, 3.2vw, 3rem);
+        border-top: 1px solid var(--line-strong);
+    }
+
+    /* Every view lies in one cell, so changing the one that shows never moves a line. */
+    .stage {
+        display: grid;
+    }
+
+    .view {
+        grid-area: 1 / 1;
+        min-width: 0;
+    }
+
+    .e2m:not([data-metric="decode"]) .view[data-m="decode"],
+    .e2m:not([data-metric="itl"]) .view[data-m="itl"],
+    .e2m:not([data-metric="ttft"]) .view[data-m="ttft"],
+    .e2m:not([data-metric="e2e"]) .view[data-m="e2e"],
+    .e2m:not([data-batch="32"]) .view[data-b="32"],
+    .e2m:not([data-batch="8"]) .view[data-b="8"],
+    .e2m:not([data-batch="1"]) .view[data-b="1"] {
+        visibility: hidden;
+    }
+
+    /* One set of columns for the head, every row and the axis. */
+    .line {
+        display: grid;
+        grid-template-columns: var(--c-who) minmax(0, 1fr) var(--c-val) var(--c-ratio);
+        column-gap: var(--col-gap);
+        align-items: center;
+    }
+
+    .stocked .line {
+        grid-template-columns: var(--c-who) minmax(0, 1fr) var(--c-val) var(--c-ratio) var(--c-stock);
+    }
+
+    .head {
+        align-items: end;
+        min-height: 3.25rem;
+        padding-block: 0.6rem;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    .r,
+    .vals,
+    .ratio,
+    .stock {
+        text-align: right;
+    }
+
+    /* Over the plot: the name of the dashed line, set against the line itself. */
+    .over {
+        position: relative;
+        height: 1em;
+    }
+
+    .ref {
+        position: absolute;
+        bottom: 0;
+        left: calc(var(--stock) * 1% + 0.45rem);
+        white-space: nowrap;
+        color: var(--fg);
+    }
+
+    .ref.left {
+        right: calc((100 - var(--stock)) * 1% + 0.45rem);
+        left: auto;
+    }
+
+    .ref b {
+        font-weight: 500;
+    }
+
+    .rows {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    /* Six pixels to a dash of the stock line, and a row is eight dashes tall, so the line runs
+       down every row without a break. */
+    .row {
+        height: calc(48px - 1px);
+        margin: 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .row:last-child {
+        height: 48px;
+        border-bottom: 0;
+    }
+
+    .row[data-on] {
+        background: var(--live-wash);
+    }
+
+    .who button {
+        margin: 0;
+        padding: 0.3rem 0;
+        font: inherit;
+        font-size: 0.8125rem;
+        font-weight: 450;
+        text-align: left;
+        color: var(--fg);
+        background: none;
+        border: 0;
+        border-radius: 0;
+        cursor: pointer;
+    }
+
+    .who sup,
+    .starred sup {
+        margin-left: 0.1em;
+        font-size: 0.75em;
+        line-height: 0;
+        color: var(--dim);
+    }
+
+    .plot {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        justify-content: center;
+        align-self: stretch;
+    }
+
+    .plot::before {
+        position: absolute;
+        inset-block: 0;
+        left: calc(var(--stock) * 1%);
+        width: 1px;
+        content: "";
+        background: repeating-linear-gradient(180deg, var(--held) 0 2px, transparent 2px 6px);
+    }
+
+    /* Ours is solid, Marlin is the flat grey under it, and the server with no adapter asked of
+       it is drawn hatched: the same kernel, measured as a reference and not as a contender. */
+    .bar {
+        box-sizing: border-box;
+        width: calc(var(--w) * 1%);
+        height: 10px;
+    }
+
+    .bar.ours {
+        background: var(--fg);
+    }
+
+    .bar.marlin {
+        height: 8px;
+        background: var(--quiet);
+    }
+
+    .bar.base {
+        background: repeating-linear-gradient(135deg, var(--fg) 0 1.25px, transparent 1.25px 4.5px);
+        border: 1px solid var(--fg);
+    }
+
+    .vals {
+        display: grid;
+        gap: 1px;
+        font-size: 0.75rem;
+        line-height: 1.25;
+    }
+
+    .vals b {
+        font-weight: 600;
+    }
+
+    .vals > span {
+        color: var(--held);
+    }
+
+    /* The two ratios of a row are cells of its line here, and one group on a phone. */
+    .marks {
+        display: contents;
+    }
+
+    .ratio {
+        font-size: 0.8125rem;
+        font-weight: 600;
+    }
+
+    .stock {
+        font-size: 0.75rem;
+        color: var(--held);
+    }
+
+    .behind .ratio,
+    .stock.under,
+    .chart-pane .slow {
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    /* Named beside the numeral only where the head that names it is folded away. */
+    .tag {
+        display: none;
+        font-family: var(--sans);
+        font-size: 0.6875rem;
+        font-weight: 400;
+        color: var(--dim);
+    }
+
+    .plot.absent {
+        grid-column: 2 / -1;
+        align-self: center;
+        font-size: 0.875rem;
+        line-height: 1.3;
+    }
+
+    .plot.absent::before {
+        content: none;
+    }
+
+    .axis {
+        align-items: start;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .scale {
+        position: relative;
+        grid-column: 2;
+        height: 2rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .tick {
+        position: absolute;
+        top: 0;
+        left: calc(var(--at) * 1%);
+        height: 5px;
+        border-left: 1px solid var(--line-strong);
+    }
+
+    .tick b {
+        position: absolute;
+        top: 0.6rem;
+        left: 0;
+        font-weight: 400;
+        line-height: 1;
+        transform: translateX(-50%);
+    }
+
+    /* The four readings: a numeral, and the sentence it belongs to. */
+    .callouts {
+        display: grid;
+        align-content: center;
+        gap: 1.25rem;
+        margin: 0;
+        padding: 1.3rem 0 1.4rem clamp(1.5rem, 3.2vw, 3rem);
+        list-style: none;
+        border-left: 1px solid var(--line);
+    }
+
+    .callouts li {
+        display: grid;
+        gap: 0.2rem;
+    }
+
+    .callouts b {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        font-size: 1.375rem;
+        font-weight: 500;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+    }
+
+    .callouts .slow b {
+        font-family: var(--sans);
+        font-size: 0.8125rem;
+        font-weight: 600;
+        letter-spacing: 0.012em;
+        color: var(--sig);
+    }
+
+    .callouts .chart-note {
+        line-height: 1.4;
+    }
+
+    /* The brass mark of a reading that goes against the CuTeDSL path. */
+    .tie {
+        display: inline-block;
+        flex: none;
+        width: 6px;
+        height: 6px;
+        background: var(--sig);
+        transform: rotate(45deg);
+    }
+
+    .foot {
+        padding-block: 1rem 1.3rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 1.6rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .key > span:not(.chart-hint) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .k {
+        box-sizing: border-box;
+        width: 1.4rem;
+        height: 8px;
+    }
+
+    .k.ours {
+        background: var(--fg);
+    }
+
+    .k.marlin {
+        height: 7px;
+        background: var(--quiet);
+    }
+
+    .k.base {
+        background: repeating-linear-gradient(135deg, var(--fg) 0 1.25px, transparent 1.25px 4.5px);
+        border: 1px solid var(--fg);
+    }
+
+    .k.line-k {
+        width: 1px;
+        height: 14px;
+        margin-inline: 0.3rem;
+        background: repeating-linear-gradient(180deg, var(--held) 0 2px, transparent 2px 6px);
+    }
+
+    .key .slow {
+        color: var(--sig);
+    }
+
+    .key .chart-hint {
+        margin-left: auto;
+    }
+
+    .starred {
+        margin-top: 0.7rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .starred sup {
+        margin-right: 0.3em;
+    }
+
+    .starred .chart-num {
+        font-size: 0.6875rem;
+    }
+
+    .chart-readout {
+        margin-top: 1rem;
+    }
+
+    /* The three batch sizes of a configuration share one cell, so a switch never moves the page. */
+    .chart-pane {
+        display: grid;
+    }
+
+    .at {
+        grid-area: 1 / 1;
+        min-width: 0;
+    }
+
+    .e2m:not([data-batch="32"]) .at[data-b="32"],
+    .e2m:not([data-batch="8"]) .at[data-b="8"],
+    .e2m:not([data-batch="1"]) .at[data-b="1"] {
+        visibility: hidden;
+    }
+
+    .chart-at .chart-num {
+        font-size: 0.75rem;
+    }
+
+    /* Both backends and the stock server at the configuration pointed at, as a small ruled table. */
+    .grid {
+        margin-top: 0.8rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .tr {
+        display: grid;
+        grid-template-columns: minmax(7.4rem, 1.5fr) repeat(6, minmax(0, 1fr));
+        column-gap: 1rem;
+        align-items: baseline;
+        padding-block: 0.42rem;
+        font-size: 0.8125rem;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .tr > span + span {
+        text-align: right;
+    }
+
+    .th {
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .tr:not(.th) > span:first-child {
+        color: var(--held);
+    }
+
+    .tr.ours > span:first-child {
+        font-weight: 520;
+        color: var(--fg);
+    }
+
+    .tr.ours .chart-num {
+        font-weight: 600;
+    }
+
+    .chart-pane dl {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.6rem 1rem;
+        margin-top: 0.9rem;
+    }
+
+    /* Each ratio is named on two lines: what was measured, then what it is measured against. */
+    .chart-pane dt span {
+        display: block;
+    }
+
+    .at > .chart-note {
+        margin-top: 0.8rem;
+    }
+
+    /* Narrower than the two columns, the four readings go under the bars, two by two. */
+    @media (max-width: 68rem) {
+        .split {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .callouts {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.1rem 2rem;
+            padding-left: 0;
+            border-top: 1px solid var(--line);
+            border-left: 0;
+        }
+    }
+
+    @media (max-width: 50rem) {
+        .e2m {
+            --c-who: 8.6rem;
+            --c-ratio: 4rem;
+        }
+
+        .h-ratio {
+            font-size: 0;
+        }
+
+        .h-ratio::after {
+            font-size: 0.6875rem;
+            content: "ratio";
+        }
+
+        .long {
+            display: none;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .key .chart-hint {
+            margin-left: 0;
+        }
+    }
+
+    /* On a phone a row stands on two lines: its name and its ratios, then its bars with their
+       numerals beside them. */
+    @media (max-width: 36rem) {
+        .line,
+        .stocked .line {
+            grid-template-columns: minmax(0, 1fr) var(--c-val);
+            column-gap: 0.7rem;
+        }
+
+        .h-who,
+        .h-ratio,
+        .h-stock {
+            display: none;
+        }
+
+        .row,
+        .row:last-child {
+            height: 78px;
+            align-content: center;
+            row-gap: 0.2rem;
+        }
+
+        .row:not(:last-child) {
+            height: 77px;
+        }
+
+        /* The name and the ratios share the first line, one at each end of it. */
+        .who,
+        .marks {
+            grid-area: 1 / 1 / 2 / -1;
+        }
+
+        .who {
+            justify-self: start;
+        }
+
+        .who button {
+            padding-block: 0.1rem;
+        }
+
+        .marks {
+            display: flex;
+            gap: 0.8rem;
+            align-items: baseline;
+            justify-self: end;
+        }
+
+        .ratio,
+        .stock {
+            font-size: 0.75rem;
+            white-space: nowrap;
+        }
+
+        .tag {
+            display: inline;
+            font-size: 0.625rem;
+        }
+
+        .plot {
+            grid-area: 2 / 1;
+            height: 30px;
+        }
+
+        .vals {
+            grid-area: 2 / 2;
+        }
+
+        .plot.absent {
+            grid-area: 2 / 1 / 3 / -1;
+            height: auto;
+        }
+
+        .scale {
+            grid-column: 1;
+        }
+
+        .tick.first b {
+            transform: none;
+        }
+
+        .callouts {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .more {
+            display: none;
+        }
+
+        .tr {
+            grid-template-columns: minmax(5.6rem, 1.4fr) repeat(4, minmax(0, 1fr));
+            column-gap: 0.5rem;
+            font-size: 0.75rem;
+        }
+
+        .th {
+            font-size: 0.625rem;
+        }
+
+        .chart-pane dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>

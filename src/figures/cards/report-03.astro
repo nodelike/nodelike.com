@@ -1,0 +1,167 @@
+---
+// The card of Report No. 3, a poster on the pattern of Report No. 2: it is read on a phone, in a
+// chat, at a quarter of its size, so it says three things and no more. What the report is, in the
+// serif. What was measured, in one line. And three figures on a rule, each read from the numbers
+// in src/data/sm120-moe-lora.ts.
+// The only brass is a pair of rails beside the title that meet and run on as one: the base GEMM
+// and the LoRA B pass, fused. It is an ornament and claims to be no chart.
+import Card from "./Card.astro";
+import { num } from "../../components/charts/sm120";
+import { card, cubins, microRows, serving, servingSetup } from "../../data/sm120-moe-lora";
+
+const times = (value: number) => `${value.toFixed(2)}x`;
+
+// The serving point the report leads with: r=16 with 8 concurrent adapters at the largest batch.
+const heaviest = [...serving].sort((a, b) => b.batch - a.batch)[0];
+const lead = heaviest?.scenarios.find((scenario) => scenario.id === "r16_a8");
+if (!lead?.decode_speedup_vs_marlin) throw new Error("The card of Report No. 3 reads the r=16, 8 adapter serving point, and it is missing.");
+
+// The largest fused speedup over Marlin of the cold-L2 sweep, and the cubins with any local spill.
+const peak = Math.max(...microRows.map((row) => row.fused_vs_marlin ?? 0));
+const spilling = cubins.filter((cubin) => cubin.stack_bytes + cubin.local_bytes + cubin.local_ld_insts + cubin.local_st_insts > 0).length;
+
+const model = servingSetup.model.split("/").pop();
+
+const stats = [
+    { figure: times(lead.decode_speedup_vs_marlin), label: card.labels.decode },
+    { figure: times(peak), label: card.labels.peak },
+    { figure: `${spilling} / ${cubins.length}`, label: card.labels.spill },
+];
+
+// The rails: two lines a riser apart that step toward each other and leave as one.
+const RAILS = { width: 351, height: 84 };
+const lean = RAILS.height / 2;
+const from = 150;
+const rails = `M0,0 h${from} l${lean},${lean} M0,${RAILS.height} h${from} l${lean},${-lean} H${RAILS.width}`;
+---
+
+<Card title="Card: Report No. 3" tone="night" section={card.section} poster>
+    <div slot="plate" class="ground"></div>
+
+    <h1 class="title">{card.headline.map((line) => <span>{line}</span>)}</h1>
+    <p class="line">
+        {num(lead.cutedsl.decode_tok_s, 1)} {card.line.rate} {model} with {lead.cutedsl.num_adapters} {card.line.adapters}
+    </p>
+
+    <svg class="rails" viewBox={`0 0 ${RAILS.width} ${RAILS.height}`} width={RAILS.width} height={RAILS.height} aria-hidden="true">
+        <path d={rails}></path>
+        <circle cx={RAILS.width} cy={lean} r="5"></circle>
+    </svg>
+
+    <ul class="stats">
+        {
+            stats.map((stat) => (
+                <li>
+                    <b>{stat.figure}</b>
+                    <span>{stat.label}</span>
+                </li>
+            ))
+        }
+    </ul>
+</Card>
+
+<style>
+    /* Obsidian, lit like a wall in a gallery: one warm pool of light behind the title, and a
+       second, fainter, rising from the corner the figures end in. */
+    .ground {
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        background:
+            radial-gradient(58% 78% at 26% 36%, rgb(212 174 90 / 0.13), transparent 72%),
+            radial-gradient(46% 64% at 100% 108%, rgb(212 174 90 / 0.09), transparent 70%),
+            var(--obsidian);
+    }
+
+    /* Drawn at 100px and read at 26: the optical size is set for the reading, so the hairlines
+       of the serif are still lines when the card is a quarter of its size. */
+    .title {
+        position: absolute;
+        top: 124px;
+        left: 70px;
+        font-size: 100px;
+        font-weight: 400;
+        font-variation-settings: "opsz" 40;
+        line-height: 1;
+        letter-spacing: -0.032em;
+        color: var(--ivory);
+    }
+
+    .title span {
+        display: block;
+        white-space: nowrap;
+    }
+
+    .line {
+        position: absolute;
+        top: 346px;
+        left: 72px;
+        font-family: var(--sans);
+        font-size: 31px;
+        font-weight: 470;
+        line-height: 1;
+        letter-spacing: 0.002em;
+        white-space: nowrap;
+        color: var(--silver);
+    }
+
+    /* Its last point stands on the right margin, so the dot is drawn inside it. */
+    .rails {
+        position: absolute;
+        top: 228px;
+        right: 77px;
+        overflow: visible;
+    }
+
+    .rails path {
+        fill: none;
+        stroke: var(--brass);
+        stroke-width: 2.5;
+        stroke-linejoin: miter;
+        stroke-linecap: square;
+    }
+
+    .rails circle {
+        fill: var(--brass);
+    }
+
+    .stats {
+        position: absolute;
+        inset: auto 72px 68px;
+        display: grid;
+        grid-template-columns: 1.2fr 1fr 1fr;
+        margin: 0;
+        padding: 28px 0 0;
+        list-style: none;
+        border-top: 1px solid rgb(245 242 235 / 0.34);
+    }
+
+    .stats li + li {
+        padding-left: 40px;
+        border-left: 1px solid rgb(245 242 235 / 0.2);
+    }
+
+    .stats b {
+        display: block;
+        font-size: 76px;
+        font-weight: 400;
+        font-variation-settings: "opsz" 40;
+        font-variant-numeric: lining-nums tabular-nums;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+        color: var(--ivory);
+    }
+
+    .stats span {
+        display: block;
+        margin-top: 17px;
+        font-family: var(--sans);
+        font-size: 28px;
+        font-weight: 470;
+        line-height: 1;
+        letter-spacing: 0.002em;
+        white-space: nowrap;
+        color: var(--silver);
+    }
+</style>

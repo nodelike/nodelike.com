@@ -1,0 +1,527 @@
+---
+// Fig. 4 of Report No. 3, drawn on the page: what fusing the LoRA B product into the GEMM
+// epilogue buys over a separate LoRA pass on the same base GEMM, by rank and token count. A grid
+// of four ranks by seven token counts, read three ways, for one block-scaled format and one model
+// at a time. The grid and the reading under it come from sm120-rank.ts, which draws the opening
+// state here at build time and every other state in the browser.
+import "./chart.css";
+import { blockscaledTotals, formatSummaries, models, type Format } from "../../data/sm120-moe-lora";
+import { renderRank, type RankState } from "./sm120-rank";
+import { times } from "./sm120";
+
+const scaledFormats: Format[] = ["nvfp4", "mxfp4", "mxfp8"];
+const formatLabels: Record<string, string> = { nvfp4: "NVFP4", mxfp4: "MXFP4", mxfp8: "MXFP8" };
+const metrics = [
+    { id: "fusion", label: "Fusion Speedup (Unfused / Fused)" },
+    { id: "overhead", label: "Fused Overhead (Fused / Base)" },
+    { id: "rel_l2", label: "rel_l2 Accuracy (Fused vs Marlin)" },
+];
+
+const opening: RankState = { format: "nvfp4", model: "Qwen3-30B-A3B", metric: "fusion", cell: "16:1" };
+const drawn = renderRank(opening);
+
+// The largest fusion speedup of the three block-scaled formats, and the row it was read on.
+const peak = scaledFormats.map((format) => ({ format, ...formatSummaries[format] })).reduce((a, b) => ((b.max_vs_unfused ?? 0) > (a.max_vs_unfused ?? 0) ? b : a));
+const [peakModel, ...peakRest] = (peak.peak_vs_unfused_case ?? "").split(" ");
+const total = blockscaledTotals.total_configs;
+const strip = [
+    { lead: `${blockscaledTotals.regressions_vs_unfused} / ${total}`, text: `regressions vs unfused across ${scaledFormats.join(" + ")} (minimum ${times(blockscaledTotals.min_fused_vs_unfused, 4)})` },
+    { lead: times(peak.max_vs_unfused ?? 0, 4), text: `peak fusion speedup (${peakModel} ${peak.format} ${peakRest.join(" ")})` },
+    { lead: `${blockscaledTotals.fused_rel_l2_strictly_better_than_marlin_count} / ${total}`, text: "block-scaled rows where fused rel_l2 is strictly lower than Marlin" },
+];
+
+const lines = scaledFormats.map((format) => {
+    const s = formatSummaries[format];
+    return {
+        format,
+        items: [
+            { name: "geomean fused / base", value: times(s.geomean_fused_vs_base ?? 0, 4) },
+            { name: "geomean fused vs unfused", value: times(s.geomean_vs_unfused ?? 0, 4) },
+            { name: "minimum vs unfused", value: times(s.min_vs_unfused ?? 0, 4) },
+            { name: "maximum vs unfused", value: times(s.max_vs_unfused ?? 0, 4), more: s.peak_vs_unfused_case },
+        ],
+    };
+});
+---
+
+<figure class="chart lro" data-switch="sm120_lora_rank_overhead" data-format={opening.format} data-model={opening.model} data-metric={opening.metric} data-cell={opening.cell}>
+    <div class="lro-sheet">
+        <div class="lro-top">
+            <p class="lro-title">
+                <b class="chart-title">Fused epilogue savings and rank scaling, r=8 to 64</b>
+                <i class="chart-note">fused LoRA against a separate LoRA pass on the same SM120 base GEMM</i>
+            </p>
+            <div class="lro-controls">
+                <p class="chart-switch" role="group" aria-label="Format">
+                    <span>Format</span>
+                    {
+                        scaledFormats.map((format) => (
+                            <button type="button" data-set="format" data-to={format} aria-pressed={format === opening.format ? "true" : "false"}>
+                                {formatLabels[format]}
+                            </button>
+                        ))
+                    }
+                </p>
+                <p class="chart-switch" role="group" aria-label="Model">
+                    <span>Model</span>
+                    {
+                        models.map((model) => (
+                            <button type="button" data-set="model" data-to={model} aria-pressed={model === opening.model ? "true" : "false"}>
+                                {model}
+                            </button>
+                        ))
+                    }
+                </p>
+                <p class="chart-switch" role="group" aria-label="Reading">
+                    <span>Reading</span>
+                    {
+                        metrics.map((metric) => (
+                            <button type="button" data-set="metric" data-to={metric.id} aria-pressed={metric.id === opening.metric ? "true" : "false"}>
+                                {metric.label}
+                            </button>
+                        ))
+                    }
+                </p>
+            </div>
+        </div>
+
+        <div class="lro-stage" data-stage set:html={drawn.grid} />
+
+        <div class="lro-foot">
+            <p class="lro-key">
+                <span>
+                    <i class="lro-ramp" aria-hidden="true"></i>
+                    <span class="of-fusion">the wash deepens with the speedup of fused over unfused</span>
+                    <span class="of-overhead">the wash deepens with the cost of fused over base, and is absent where fused is the faster</span>
+                    <span class="of-rel_l2">fused rel_l2 over Marlin's, in thousandths; the wash deepens with Marlin's error over fused</span>
+                </span>
+                <span class="chart-hint">
+                    <span class="mouse">Point at</span>
+                    <span class="touch">Tap</span> a cell for its timings.
+                </span>
+            </p>
+            <div class="chart-pane lro-pane" data-pane-of="cell" set:html={drawn.pane} />
+
+            <ul class="lro-strip">
+                {
+                    strip.map((each) => (
+                        <li>
+                            <b class="chart-num">{each.lead}</b>
+                            <span class="chart-note">{each.text}</span>
+                        </li>
+                    ))
+                }
+            </ul>
+
+            <div class="lro-sums">
+                {
+                    lines.map((line) => (
+                        <dl class="lro-sum" data-f={line.format}>
+                            {line.items.map((item) => (
+                                <div>
+                                    <dt>
+                                        {formatLabels[line.format]} {item.name}
+                                    </dt>
+                                    <dd>{item.value}</dd>
+                                    {item.more && <dd class="aside">{item.more}</dd>}
+                                </div>
+                            ))}
+                        </dl>
+                    ))
+                }
+            </div>
+        </div>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. 4</b>Fused against unfused LoRA by rank and token count, from the {total} block-scaled rows of microbench.json. Unfused runs the same SM120 CuTeDSL base GEMM followed by a
+        separate LoRA B pass, so the ratio isolates epilogue fusion. Each rank geomean is over all 4 models and 7 token counts of the format.
+    </figcaption>
+</figure>
+
+<script>
+    import "./controls";
+    import { models, type Format } from "../../data/sm120-moe-lora";
+    import { renderRank, type RankMetric, type RankState } from "./sm120-rank";
+
+    const formats: Format[] = ["nvfp4", "mxfp4", "mxfp8"];
+    const metrics: RankMetric[] = ["fusion", "overhead", "rel_l2"];
+
+    for (const figure of document.querySelectorAll<HTMLElement>(".lro")) {
+        if ("ready" in figure.dataset) continue;
+        const stage = figure.querySelector<HTMLElement>("[data-stage]");
+        const pane = figure.querySelector<HTMLElement>("[data-pane-of]");
+        if (!stage || !pane) continue;
+        figure.dataset.ready = "";
+
+        const state = (): RankState => ({
+            format: formats.find((each) => each === figure.dataset.format) ?? "nvfp4",
+            model: models.find((each) => each === figure.dataset.model) ?? models[0],
+            metric: metrics.find((each) => each === figure.dataset.metric) ?? "fusion",
+            cell: figure.dataset.cell ?? "16:1",
+        });
+
+        figure.addEventListener("readout", () => {
+            const drawn = renderRank(state());
+            stage.innerHTML = drawn.grid;
+            pane.innerHTML = drawn.pane;
+        });
+
+        // The cell pointed at is read out in full under the grid.
+        for (const type of ["pointerover", "focusin", "click"] as const) {
+            figure.addEventListener(type, (event) => {
+                const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-cell]") : null;
+                if (!target || figure.dataset.cell === target.dataset.cell) return;
+                figure.dataset.cell = target.dataset.cell;
+                for (const each of stage.querySelectorAll<HTMLElement>("[data-cell]")) {
+                    const on = each === target;
+                    each.toggleAttribute("data-on", on);
+                    each.setAttribute("aria-pressed", String(on));
+                }
+                pane.innerHTML = renderRank(state()).pane;
+            });
+        }
+    }
+</script>
+
+<style is:global>
+    /* Every rule here is global and carries the figure's own prefix, because the grid and its
+       reading are set as markup from a string and so cannot take a scoped style. */
+
+    /* A figure in the text may run wider than the reading column, centred on it. */
+    .chart.lro {
+        --c-rank: 3rem;
+        --c-geo: 8.2rem;
+        --cell-h: 46px;
+        width: min(100vw - 2 * var(--gutter), 60rem);
+        margin: 2.4rem 0 2.6rem 50%;
+        transform: translateX(-50%);
+    }
+
+    .lro-sheet {
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .lro-top {
+        padding-block: 1.25rem 1.1rem;
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .lro-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+    }
+
+    .lro-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.8rem 3rem;
+        margin-top: 1.1rem;
+    }
+
+    .lro-stage {
+        padding-block: 0.4rem 0.9rem;
+    }
+
+    /* The rank down the side, the seven token counts across, and each rank's geomean at the end. */
+    .lro-tr {
+        display: grid;
+        grid-template-columns: var(--c-rank) repeat(var(--n), minmax(0, 1fr)) var(--c-geo);
+        gap: 3px;
+        align-items: center;
+        margin-top: 3px;
+    }
+
+    .lro-tr.th {
+        height: 2.1rem;
+        margin-top: 0;
+        font-size: 0.6875rem;
+        text-align: center;
+        color: var(--dim);
+    }
+
+    .lro-rh {
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-align: left;
+    }
+
+    .lro-tr.th .lro-rh,
+    .lro-modes .lro-rh {
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    .lro-geo {
+        padding-left: 0.9rem;
+        font-size: 0.75rem;
+        text-align: right;
+        color: var(--held);
+    }
+
+    .lro-tr.th .lro-geo {
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    /* A cell carries its exact numeral, and a wash of chalk as deep as the value is large. */
+    .lro-cell {
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 2px;
+        height: var(--cell-h);
+        margin: 0;
+        padding: 0;
+        font: inherit;
+        font-size: 0.75rem;
+        line-height: 1.1;
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) calc(2.5% + var(--t) * 0.26%), transparent);
+        border: 0;
+        border-radius: 0;
+        outline: 1px solid transparent;
+        outline-offset: -1px;
+        cursor: pointer;
+    }
+
+    .lro-cell b {
+        font-weight: 500;
+    }
+
+    .lro-cell b i {
+        font-style: normal;
+    }
+
+    .lro-cell > span {
+        font-size: 0.6875rem;
+        color: var(--held);
+    }
+
+    .lro-cell[data-on] {
+        outline-color: var(--fg);
+    }
+
+    .lro-cell[data-on] b {
+        font-weight: 700;
+    }
+
+    .lro-modes {
+        height: 1.6rem;
+        margin-top: 0.5rem;
+        font-size: 0.6875rem;
+        text-align: center;
+        color: var(--dim);
+    }
+
+    .lro-modes span:not(.lro-rh) {
+        grid-column: var(--from) / var(--to);
+        padding-top: 0.35rem;
+        line-height: 1;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .lro-foot {
+        padding-block: 1rem 1.3rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .lro-key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem 1.6rem;
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .lro-key > span:not(.chart-hint) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+    }
+
+    .lro-key .chart-hint {
+        margin-left: auto;
+    }
+
+    .lro-ramp {
+        flex: none;
+        width: 3.2rem;
+        height: 9px;
+        background: linear-gradient(90deg, color-mix(in srgb, var(--fg) 2.5%, transparent), color-mix(in srgb, var(--fg) 28.5%, transparent));
+    }
+
+    .lro:not([data-metric="fusion"]) .of-fusion,
+    .lro:not([data-metric="overhead"]) .of-overhead,
+    .lro:not([data-metric="rel_l2"]) .of-rel_l2 {
+        display: none;
+    }
+
+    .lro-pane {
+        margin-top: 1rem;
+    }
+
+    .lro-pane .chart-at .chart-num {
+        font-size: 0.75rem;
+    }
+
+    .lro-pane dl {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.6rem 1rem;
+        margin-top: 0.8rem;
+    }
+
+    .lro-pane .slow {
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    /* The three totals over all 336 block-scaled rows, whichever cell is showing. */
+    .lro .lro-strip {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem 2rem;
+        margin: 1.2rem 0 0;
+        padding: 1.1rem 0 0;
+        list-style: none;
+        border-top: 1px solid var(--line);
+    }
+
+    .lro .lro-strip li {
+        display: grid;
+        align-content: start;
+        gap: 0.2rem;
+        margin: 0;
+    }
+
+    .lro-strip b {
+        font-size: 1.25rem;
+        font-weight: 500;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+    }
+
+    .lro-strip .chart-note {
+        font-size: 0.875rem;
+        line-height: 1.4;
+    }
+
+    .lro-sums {
+        display: grid;
+        margin-top: 1.1rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .lro-sum {
+        display: grid;
+        grid-area: 1 / 1;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.8rem 1.2rem;
+        min-width: 0;
+        margin: 0;
+    }
+
+    .lro:not([data-format="nvfp4"]) [data-f="nvfp4"],
+    .lro:not([data-format="mxfp4"]) [data-f="mxfp4"],
+    .lro:not([data-format="mxfp8"]) [data-f="mxfp8"] {
+        visibility: hidden;
+    }
+
+    .lro-sum dt {
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .lro-sum dd {
+        margin: 0;
+        font-family: var(--mono);
+        font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0;
+    }
+
+    .lro-sum dd.aside {
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    @media (max-width: 50rem) {
+        .lro {
+            --c-geo: 6.4rem;
+        }
+
+        .lro-cell {
+            font-size: 0.6875rem;
+        }
+
+        .lro-key .chart-hint {
+            margin-left: 0;
+        }
+
+        .lro-pane dl {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+    }
+
+    /* On a phone the grid keeps every numeral and drops the geomean column, which the summary
+       under the grid still gives for the whole format. */
+    @media (max-width: 40rem) {
+        .chart.lro {
+            --c-rank: 2.2rem;
+            --cell-h: 42px;
+        }
+
+        .lro-tr {
+            grid-template-columns: var(--c-rank) repeat(var(--n), minmax(0, 1fr));
+            gap: 2px;
+            margin-top: 2px;
+        }
+
+        .lro-geo,
+        .lro-cell b i {
+            display: none;
+        }
+
+        .lro-cell {
+            font-size: 0.5625rem;
+        }
+
+        .lro-cell > span {
+            font-size: 0.5625rem;
+        }
+
+        .lro-rh {
+            font-size: 0.6875rem;
+        }
+
+        .lro-tr.th,
+        .lro-modes {
+            font-size: 0.625rem;
+        }
+
+        .lro-pane dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .lro-pane .chart-at b {
+            flex-basis: 100%;
+        }
+
+        .lro .lro-strip {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .lro-sum {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>

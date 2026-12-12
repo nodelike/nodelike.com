@@ -12,6 +12,11 @@ import PairedChurnChart from "./PairedChurnChart.astro";
 import QuantCliffCurve from "./QuantCliffCurve.astro";
 import QuantCliffKv4Parity from "./QuantCliffKv4Parity.astro";
 import QuantCliffThumb from "./QuantCliffThumb.astro";
+import Sm120E2eMultilora from "./Sm120E2eMultilora.astro";
+import Sm120E2eMultiloraThumb from "./Sm120E2eMultiloraThumb.astro";
+import Sm120LoraRankOverhead from "./Sm120LoraRankOverhead.astro";
+import Sm120MicrobenchScaling from "./Sm120MicrobenchScaling.astro";
+import Sm120SmemRegisterProfile from "./Sm120SmemRegisterProfile.astro";
 
 const figures = {
     "quantcliff-curve": QuantCliffCurve,
@@ -24,12 +29,17 @@ const figures = {
     "c02-sm89-prmt-breakthrough": C02Sm89PrmtBreakthrough,
     "c02-sm120-4baseline-h2h": C02Sm120FourBaselineH2h,
     "c02-qwen3-e2e-decode-vram": C02Qwen3E2eDecodeVram,
+    "sm120-e2e-multilora": Sm120E2eMultilora,
+    "sm120-smem-register-profile": Sm120SmemRegisterProfile,
+    "sm120-microbench-scaling": Sm120MicrobenchScaling,
+    "sm120-lora-rank-overhead": Sm120LoraRankOverhead,
 };
 
 /** A lead figure at the size of its report's row on /research. */
 const thumbs: Partial<Record<keyof typeof figures, typeof QuantCliffThumb>> = {
     "quantcliff-curve": QuantCliffThumb,
     "kernellab-evolution": KernelLabThumb,
+    "sm120-e2e-multilora": Sm120E2eMultiloraThumb,
 };
 
 export function figure(name: string) {

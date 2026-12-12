@@ -1,0 +1,103 @@
+---
+// Report No. 3 at the size of a thumbnail, for its row on /research: aggregate decode at 32
+// concurrent requests, the stock server with no LoRA and Marlin with eight adapters in grey, and
+// the SM120 CuTeDSL path over both in chalk.
+import "./chart.css";
+import { servingThumb } from "../../data/sm120-moe-lora";
+import { num, pct } from "./sm120";
+
+const top = Math.max(...servingThumb.bars.map((bar) => bar.value));
+const bars = servingThumb.bars.map((bar) => ({ ...bar, ours: bar.tone === "sig", at: pct(bar.value / top) }));
+---
+
+<div class="chart thumb">
+    <p class="chart-title">Qwen3-30B-A3B-NVFP4 decode at B=32, tok/s</p>
+    <ol class="bars">
+        {
+            bars.map((bar) => (
+                <li class:list={{ ours: bar.ours }}>
+                    <span class="who">{bar.label}</span>
+                    <span class="track" aria-hidden="true">
+                        <i class={bar.ours ? "ours" : bar.tone} style={`--w: ${bar.at}`} />
+                    </span>
+                    <span class="val chart-num">{num(bar.value, 1)}</span>
+                </li>
+            ))
+        }
+    </ol>
+    <p class="unit">{servingThumb.headline}</p>
+</div>
+
+<style>
+    .thumb {
+        padding-block: 0.9rem 1rem;
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .chart-title {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    .bars {
+        display: grid;
+        gap: 0.85rem;
+        margin: 1.5rem 0 0;
+        padding: 0 0 1.1rem;
+        list-style: none;
+        border-bottom: 1px solid var(--line);
+    }
+
+    li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.3rem 0.8rem;
+        align-items: baseline;
+        margin: 0;
+        font-size: 0.6875rem;
+        line-height: 1;
+        color: var(--dim);
+    }
+
+    li.ours {
+        color: var(--fg);
+    }
+
+    .track {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        height: 7px;
+    }
+
+    .track i {
+        display: block;
+        width: calc(var(--w) * 1%);
+        height: 100%;
+    }
+
+    .track .ours {
+        background: var(--fg);
+    }
+
+    .track .held {
+        background: var(--held);
+    }
+
+    .track .quiet {
+        background: var(--quiet);
+    }
+
+    .ours .val {
+        font-weight: 600;
+    }
+
+    .unit {
+        margin-top: 0.7rem;
+        font-size: 0.625rem;
+        line-height: 1.45;
+        text-align: center;
+        color: var(--dim);
+    }
+</style>

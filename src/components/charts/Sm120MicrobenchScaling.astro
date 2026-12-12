@@ -1,0 +1,928 @@
+---
+// Fig. 3 of Report No. 3, drawn on the page: the 448 L2-flushed microbenchmarks, one format, model
+// and rank at a time, across the seven token counts. The plot and its table come from
+// sm120-microbench.ts, which draws the opening state here at build time and every other state in
+// the browser. Brass marks each token count where the SM120 path is behind Marlin, and the fp8
+// note says in full what that format does and does not compare.
+import "./chart.css";
+import { formats, formatSummaries, models, modelShapes, ranks, type Format } from "../../data/sm120-moe-lora";
+import { renderMicro, type MicroState } from "./sm120-microbench";
+import { num, times } from "./sm120";
+
+const opening: MicroState = { format: "nvfp4", model: "Qwen3-30B-A3B", rank: 16, view: "latency" };
+const drawn = renderMicro(opening);
+
+const formatLabels: Record<Format, string> = { nvfp4: "NVFP4", mxfp4: "MXFP4", mxfp8: "MXFP8", fp8: "FP8 (unfused LoRA)" };
+const views = [
+    { id: "latency", label: "Latency (us, log)" },
+    { id: "speedup", label: "Speedup vs Marlin & Unfused (x)" },
+    { id: "roofline", label: "TFLOP/s & GB/s" },
+];
+
+const span = (low?: number, high?: number) => (low === undefined || high === undefined ? "n/a" : `${low.toFixed(6)}..${high.toFixed(6)}`);
+const summaries = formats.map((format) => {
+    const s = formatSummaries[format];
+    return {
+        format,
+        note: s.note,
+        items: [
+            { name: "geomean vs Marlin", value: times(s.geomean_vs_marlin, 4) },
+            { name: "rows under 1.0x vs Marlin", value: `${s.regressions_vs_marlin} / ${s.rows}`, more: `min ${times(s.min_vs_marlin, 4)}`, slow: s.regressions_vs_marlin > 0 },
+            {
+                name: "geomean vs unfused",
+                value: s.geomean_vs_unfused === null ? "n/a" : times(s.geomean_vs_unfused, 4),
+                more: s.regressions_vs_unfused === undefined ? "no fused kernel" : `${s.regressions_vs_unfused} / ${s.rows} under 1.0x`,
+            },
+            { name: "geomean fused / base", value: s.geomean_fused_vs_base === null ? "n/a" : times(s.geomean_fused_vs_base, 4) },
+            { name: "peak vs Marlin", value: times(s.max_vs_marlin, 4), more: s.peak_vs_marlin_case },
+            { name: s.has_fused_lora ? "peak TFLOP/s" : "peak TFLOP/s (base)", value: num(s.peak_tflops, 2), more: s.peak_tflops_case },
+            { name: s.has_fused_lora ? "peak GB/s" : "peak GB/s (base)", value: num(s.peak_gbps, 1), more: s.peak_gbps_case },
+            {
+                name: s.has_fused_lora ? "rel_l2, fused vs Marlin" : "rel_l2, unfused vs Marlin",
+                value: s.has_fused_lora ? span(s.fused_rel_l2_min, s.fused_rel_l2_max) : span(s.unfused_rel_l2_min, s.unfused_rel_l2_max),
+                more: `vs ${span(s.marlin_rel_l2_min, s.marlin_rel_l2_max)}`,
+            },
+        ],
+    };
+});
+---
+
+<figure class="chart mbs" data-switch="sm120_microbench_scaling" data-format={opening.format} data-model={opening.model} data-rank={String(opening.rank)} data-view={opening.view}>
+    <div class="mbs-sheet">
+        <div class="mbs-top">
+            <p class="mbs-title">
+                <b class="chart-title">L2-flushed MoE + LoRA microbenchmarks on sm_120</b>
+                <i class="chart-note">448 configurations, one sweep of T=1 to 8,192 at a time</i>
+            </p>
+            <div class="mbs-controls">
+                <p class="chart-switch" role="group" aria-label="Format">
+                    <span>Format</span>
+                    {
+                        formats.map((format) => (
+                            <button type="button" data-set="format" data-to={format} aria-pressed={format === opening.format ? "true" : "false"}>
+                                {formatLabels[format]}
+                            </button>
+                        ))
+                    }
+                </p>
+                <p class="chart-switch" role="group" aria-label="Model">
+                    <span>Model</span>
+                    {
+                        models.map((model) => (
+                            <button type="button" data-set="model" data-to={model} aria-pressed={model === opening.model ? "true" : "false"}>
+                                {model}
+                            </button>
+                        ))
+                    }
+                </p>
+                <p class="chart-switch" role="group" aria-label="LoRA rank">
+                    <span>LoRA rank</span>
+                    {
+                        ranks.map((rank) => (
+                            <button type="button" class="chart-num" data-set="rank" data-to={String(rank)} aria-pressed={rank === opening.rank ? "true" : "false"}>
+                                r={rank}
+                            </button>
+                        ))
+                    }
+                </p>
+                <p class="chart-switch" role="group" aria-label="View">
+                    <span>View</span>
+                    {
+                        views.map((view) => (
+                            <button type="button" data-set="view" data-to={view.id} aria-pressed={view.id === opening.view ? "true" : "false"}>
+                                {view.label}
+                            </button>
+                        ))
+                    }
+                </p>
+            </div>
+        </div>
+
+        <div class="mbs-stage" data-stage aria-hidden="true" set:html={drawn.plot} />
+
+        <div class="mbs-foot">
+            <div class="mbs-legend">
+                <div class="mbs-keys">
+                    <p class="mbs-key" data-v="latency">
+                        <span>
+                            <i class="mbs-k ours" aria-hidden="true"></i>
+                            <span class="hide-fp8">SM120 CuTeDSL, LoRA fused</span>
+                            <span class="only-fp8">SM120 CuTeDSL FP8 base + unfused LoRA</span>
+                        </span>
+                        <span>
+                            <i class="mbs-k base" aria-hidden="true"></i>
+                            CuTeDSL base GEMM, no LoRA
+                        </span>
+                        <span>
+                            <i class="mbs-k marlin" aria-hidden="true"></i>
+                            Marlin LoRA
+                        </span>
+                        <span class="slow">
+                            <i class="mbs-k tie" aria-hidden="true"></i>
+                            behind Marlin, under 1.0x
+                        </span>
+                        <span class="gone-fp8">
+                            <i class="mbs-k unfused" aria-hidden="true"></i>
+                            Same base GEMM + separate LoRA pass (unfused)
+                        </span>
+                    </p>
+                    <p class="mbs-key" data-v="speedup">
+                        <span>
+                            <i class="mbs-k bar-m" aria-hidden="true"></i>
+                            <span class="hide-fp8">fused vs Marlin</span>
+                            <span class="only-fp8">unfused vs Marlin</span>
+                        </span>
+                        <span class="slow">
+                            <i class="mbs-k bar-s" aria-hidden="true"></i>
+                            behind Marlin, under 1.0x
+                        </span>
+                        <span class="gone-fp8">
+                            <i class="mbs-k bar-u" aria-hidden="true"></i>
+                            fused vs unfused (same base GEMM, separate LoRA pass)
+                        </span>
+                    </p>
+                    <p class="mbs-key" data-v="roofline">
+                        <span>
+                            <i class="mbs-k base" aria-hidden="true"></i>
+                            CuTeDSL base GEMM, no LoRA
+                        </span>
+                        <span class="gone-fp8">
+                            <i class="mbs-k ours" aria-hidden="true"></i>
+                            SM120 CuTeDSL, LoRA fused
+                        </span>
+                    </p>
+                </div>
+                <p class="chart-hint">
+                    <span class="mouse">Point at</span>
+                    <span class="touch">Tap</span> a token count to mark its row.
+                </p>
+            </div>
+
+            <div class="mbs-notes">
+                {
+                    summaries.map((summary) => (
+                        <p class:list={["mbs-note", { banner: summary.note }]} data-f={summary.format}>
+                            {summary.note ? (
+                                <>
+                                    <i class="mbs-k tie" aria-hidden="true" />
+                                    <span>{summary.note}</span>
+                                </>
+                            ) : (
+                                <span class="chart-note">
+                                    Fused folds the LoRA B product into the base GEMM epilogue. Unfused runs the same SM120 base GEMM, then a separate LoRA pass.
+                                </span>
+                            )}
+                        </p>
+                    ))
+                }
+            </div>
+
+            <p class="mbs-shapes">
+                {
+                    models.map((model) => (
+                        <span class="mbs-shape" data-m={model}>
+                            <b>{model}</b>
+                            <span class="chart-num">
+                                {modelShapes[model].experts} experts, top-{modelShapes[model].top_k}, H={modelShapes[model].hidden}, I={modelShapes[model].intermediate}
+                            </span>
+                        </span>
+                    ))
+                }
+            </p>
+            <div class="mbs-table" role="table" aria-label="Microbenchmark readings for the format, model and rank chosen" data-table set:html={drawn.table} />
+
+            <div class="mbs-sums">
+                {
+                    summaries.map((summary) => (
+                        <dl class="mbs-sum" data-f={summary.format}>
+                            {summary.items.map((item) => (
+                                <div>
+                                    <dt>{item.name}</dt>
+                                    <dd class:list={{ slow: item.slow }}>{item.value}</dd>
+                                    {item.more && <dd class="aside">{item.more}</dd>}
+                                </div>
+                            ))}
+                        </dl>
+                    ))
+                }
+            </div>
+        </div>
+    </div>
+
+    <figcaption class="caption">
+        <b>Fig. 3</b>Median kernel latency with the L2 cache flushed (microbench.json): 4 formats, 4 MoE architectures, 7 token counts and 4 LoRA ranks. Masked decode covers T=1 to 32 and
+        contiguous prefill T=128 to 8,192. The summary under the table is over all 112 rows of the format chosen.
+    </figcaption>
+</figure>
+
+<script>
+    import "./controls";
+    import { formats, models, ranks, type Format } from "../../data/sm120-moe-lora";
+    import { renderMicro, type MicroView } from "./sm120-microbench";
+
+    const views: MicroView[] = ["latency", "speedup", "roofline"];
+
+    for (const figure of document.querySelectorAll<HTMLElement>(".mbs")) {
+        if ("ready" in figure.dataset) continue;
+        const stage = figure.querySelector<HTMLElement>("[data-stage]");
+        const table = figure.querySelector<HTMLElement>("[data-table]");
+        if (!stage || !table) continue;
+        figure.dataset.ready = "";
+
+        // The token count pointed at is marked in the plot, under it, and in the table.
+        const mark = (col: string | undefined) => {
+            if (col === undefined) return;
+            figure.dataset.col = col;
+            for (const each of figure.querySelectorAll<HTMLElement>("[data-col]")) each.toggleAttribute("data-on", each.dataset.col === col);
+        };
+
+        const draw = () => {
+            const format = formats.find((each) => each === figure.dataset.format) ?? ("nvfp4" as Format);
+            const model = models.find((each) => each === figure.dataset.model) ?? models[0];
+            const rank = ranks.find((each) => String(each) === figure.dataset.rank) ?? 16;
+            const view = views.find((each) => each === figure.dataset.view) ?? "latency";
+            const drawn = renderMicro({ format, model, rank, view });
+            stage.innerHTML = drawn.plot;
+            table.innerHTML = drawn.table;
+            mark(figure.dataset.col);
+        };
+
+        figure.addEventListener("readout", draw);
+        for (const type of ["pointerover", "click"] as const) {
+            figure.addEventListener(type, (event) => {
+                const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-col]") : null;
+                if (target && figure.dataset.col !== target.dataset.col) mark(target.dataset.col);
+            });
+        }
+    }
+</script>
+
+<style is:global>
+    /* Every rule here is global and carries the figure's own prefix, because the plot and the
+       table are set as markup from a string and so cannot take a scoped style. */
+
+    /* A figure in the text may run wider than the reading column, centred on it. */
+    .chart.mbs {
+        --h: 15rem;
+        --left: 3.1rem;
+        --right: 1.2rem;
+        width: min(100vw - 2 * var(--gutter), 60rem);
+        margin: 2.4rem 0 2.6rem 50%;
+        transform: translateX(-50%);
+    }
+
+    .mbs-sheet {
+        border-top: 1.5px solid var(--fg);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .mbs-top {
+        padding-block: 1.25rem 1.1rem;
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .mbs-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.1rem 0.8rem;
+    }
+
+    .mbs-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.8rem 3rem;
+        margin-top: 1.1rem;
+    }
+
+    .mbs-stage {
+        padding-block: 0.5rem 0.8rem;
+    }
+
+    /* Two panels stand side by side, each ruled on its own scale. */
+    .mbs-pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 1.6rem;
+    }
+
+    .mbs-ptitle {
+        display: flex;
+        align-items: center;
+        height: 2.2rem;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        color: var(--dim);
+    }
+
+    .mbs-plot {
+        position: relative;
+        height: var(--h);
+        margin: 0 var(--right) 0 var(--left);
+        border-bottom: 1px solid var(--line-strong);
+    }
+
+    .mbs-rule {
+        position: absolute;
+        inset-inline: 0;
+        top: calc(var(--y) * 1%);
+        border-top: 1px solid var(--line);
+        pointer-events: none;
+    }
+
+    .mbs-rule.minor {
+        border-top-color: color-mix(in srgb, var(--line) 50%, transparent);
+    }
+
+    .mbs-rule b,
+    .mbs-par b {
+        position: absolute;
+        top: 0;
+        right: calc(100% + 0.55rem);
+        font-size: 0.6875rem;
+        font-weight: 400;
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--dim);
+        transform: translateY(-50%);
+    }
+
+    .mbs-rule.minor b {
+        display: none;
+    }
+
+    /* Where masked decode ends and contiguous prefill begins. */
+    .mbs-split {
+        position: absolute;
+        inset-block: 0;
+        left: calc(var(--i) * 100% / var(--n));
+        width: 1px;
+        background: repeating-linear-gradient(180deg, var(--line-strong) 0 3px, transparent 3px 7px);
+        pointer-events: none;
+    }
+
+    .mbs-col {
+        position: absolute;
+        inset-block: 0;
+        left: calc(var(--i) * 100% / var(--n));
+        width: calc(100% / var(--n));
+    }
+
+    .mbs-col[data-on] {
+        background: var(--live-wash);
+    }
+
+    .mbs-plot svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        pointer-events: none;
+    }
+
+    .mbs-l {
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
+    }
+
+    .mbs-l.ours {
+        stroke: var(--fg);
+        stroke-width: 2.25;
+    }
+
+    .mbs-l.marlin {
+        stroke: var(--held);
+        stroke-width: 1.25;
+    }
+
+    .mbs-l.base {
+        stroke: var(--dim);
+        stroke-width: 1.25;
+        stroke-dasharray: 5 4;
+        stroke-linecap: butt;
+    }
+
+    .mbs-l.unfused {
+        stroke: var(--dim);
+        stroke-width: 1.75;
+        stroke-dasharray: 0.1 4.5;
+    }
+
+    .mbs-pt {
+        position: absolute;
+        top: calc(var(--y) * 1%);
+        left: calc((var(--i) + 0.5) * 100% / var(--n));
+        box-sizing: border-box;
+        width: 7px;
+        height: 7px;
+        margin: -3.5px 0 0 -3.5px;
+        border-radius: 50%;
+        pointer-events: none;
+    }
+
+    .mbs-pt.ours {
+        background: var(--fg);
+    }
+
+    .mbs-pt.marlin {
+        background: var(--bg);
+        border: 1.25px solid var(--held);
+    }
+
+    /* The name of each line, beside its last point. */
+    .mbs-end {
+        position: absolute;
+        top: calc(var(--y) * 1%);
+        left: calc((var(--n) - 0.5) * 100% / var(--n) + 0.7rem);
+        font-size: 0.6875rem;
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--dim);
+        pointer-events: none;
+        transform: translateY(-50%);
+    }
+
+    .mbs-end.ours {
+        font-weight: 600;
+        color: var(--fg);
+    }
+
+    .mbs-end.marlin {
+        color: var(--held);
+    }
+
+    /* The brass mark of a token count where the SM120 path is behind Marlin. */
+    .mbs-tie,
+    .mbs-k.tie {
+        width: 6px;
+        height: 6px;
+        background: var(--sig);
+        transform: rotate(45deg);
+    }
+
+    .mbs-tie {
+        position: absolute;
+        bottom: 6px;
+        left: calc((var(--i) + 0.5) * 100% / var(--n));
+        margin-left: -3px;
+        pointer-events: none;
+    }
+
+    /* The bars of the speedup view: against Marlin solid, against unfused in outline. */
+    .mbs-plot.bars .mbs-col {
+        display: flex;
+        gap: 8px;
+        align-items: flex-end;
+        justify-content: center;
+    }
+
+    .mbs-b {
+        position: relative;
+        box-sizing: border-box;
+        width: 40px;
+        font-style: normal;
+        height: calc(var(--v) * 1%);
+    }
+
+    .mbs-b.marlin {
+        background: var(--fg);
+    }
+
+    .mbs-b.unf {
+        border: 1.25px solid var(--fg);
+        border-bottom: 0;
+    }
+
+    .mbs-b.slow {
+        background: var(--sig);
+    }
+
+    .mbs-b b {
+        position: absolute;
+        bottom: calc(100% + 5px);
+        left: 50%;
+        font-size: 0.625rem;
+        font-weight: 400;
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--held);
+        transform: translateX(-50%);
+    }
+
+    .mbs-b.marlin b {
+        font-weight: 600;
+        color: var(--fg);
+    }
+
+    .mbs-b.slow b {
+        color: var(--sig);
+    }
+
+    .mbs-par {
+        position: absolute;
+        inset-inline: 0;
+        top: calc(var(--y) * 1%);
+        height: 1px;
+        background: repeating-linear-gradient(90deg, var(--fg) 0 2px, transparent 2px 6px);
+        pointer-events: none;
+    }
+
+    .mbs-par b {
+        font-weight: 500;
+        color: var(--fg);
+    }
+
+    .mbs-xs,
+    .mbs-modes {
+        display: grid;
+        grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+        margin: 0 var(--right) 0 var(--left);
+        font-size: 0.6875rem;
+        text-align: center;
+        color: var(--dim);
+    }
+
+    .mbs-xs {
+        align-items: center;
+        height: 1.8rem;
+    }
+
+    .mbs-xs [data-on] {
+        font-weight: 600;
+        color: var(--fg);
+    }
+
+    .mbs-xs .slow {
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    .mbs-modes {
+        height: 1.5rem;
+    }
+
+    .mbs-modes span {
+        grid-column: var(--from) / var(--to);
+        margin-inline: 5px;
+        padding-top: 0.35rem;
+        line-height: 1;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    .mbs-foot {
+        padding-block: 1rem 1.3rem;
+        border-top: 1px solid var(--line-strong);
+    }
+
+    /* One key per view, in one cell, so changing the view never moves the table under it. */
+    .mbs-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 2rem;
+        align-items: start;
+        justify-content: space-between;
+        font-size: 0.6875rem;
+    }
+
+    .mbs-keys {
+        display: grid;
+        flex: 1 1 34rem;
+    }
+
+    .mbs-key {
+        display: flex;
+        flex-wrap: wrap;
+        grid-area: 1 / 1;
+        gap: 0.4rem 1.6rem;
+        align-items: center;
+        align-self: start;
+        min-width: 0;
+        color: var(--dim);
+    }
+
+    .mbs-key > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .mbs-key .slow {
+        color: var(--sig);
+    }
+
+    .mbs:not([data-view="latency"]) .mbs-key[data-v="latency"],
+    .mbs:not([data-view="speedup"]) .mbs-key[data-v="speedup"],
+    .mbs:not([data-view="roofline"]) .mbs-key[data-v="roofline"],
+    .mbs[data-format="fp8"] .gone-fp8 {
+        visibility: hidden;
+    }
+
+    .mbs[data-format="fp8"] .hide-fp8,
+    .mbs:not([data-format="fp8"]) .only-fp8 {
+        display: none;
+    }
+
+    .mbs-k {
+        flex: none;
+        box-sizing: border-box;
+        width: 1.6rem;
+        height: 0;
+    }
+
+    .mbs-k.ours {
+        border-top: 2.25px solid var(--fg);
+    }
+
+    .mbs-k.base {
+        border-top: 1.25px dashed var(--dim);
+    }
+
+    .mbs-k.unfused {
+        border-top: 1.75px dotted var(--dim);
+    }
+
+    .mbs-k.marlin {
+        border-top: 1.25px solid var(--held);
+    }
+
+    .mbs-k.bar-m,
+    .mbs-k.bar-u,
+    .mbs-k.bar-s {
+        width: 9px;
+        height: 11px;
+    }
+
+    .mbs-k.bar-s {
+        background: var(--sig);
+    }
+
+    .mbs-k.bar-m {
+        background: var(--fg);
+    }
+
+    .mbs-k.bar-u {
+        border: 1.25px solid var(--fg);
+    }
+
+    .mbs-k.tie {
+        width: 6px;
+        height: 6px;
+        margin-inline: 2px;
+    }
+
+    /* One note per format, in one cell, so the fp8 disclosure never moves the table under it. */
+    .mbs-notes,
+    .mbs-sums {
+        display: grid;
+    }
+
+    .mbs-notes {
+        margin-top: 0.9rem;
+    }
+
+    .mbs-note,
+    .mbs-sum {
+        grid-area: 1 / 1;
+        min-width: 0;
+    }
+
+    .mbs:not([data-format="nvfp4"]) [data-f="nvfp4"],
+    .mbs:not([data-format="mxfp4"]) [data-f="mxfp4"],
+    .mbs:not([data-format="mxfp8"]) [data-f="mxfp8"],
+    .mbs:not([data-format="fp8"]) [data-f="fp8"] {
+        visibility: hidden;
+    }
+
+    .mbs-note {
+        max-width: 52rem;
+        line-height: 1.45;
+    }
+
+    .mbs-note .chart-note {
+        font-size: 0.875rem;
+    }
+
+    .mbs-note.banner {
+        display: flex;
+        gap: 0.7rem;
+        font-size: 0.75rem;
+        color: var(--fg);
+    }
+
+    .mbs-note.banner .mbs-k {
+        margin-top: 0.4rem;
+    }
+
+    /* The four shape lines share one cell, so a longer model name never moves the table. */
+    .mbs-shapes {
+        display: grid;
+        margin-top: 1.1rem;
+        font-size: 0.75rem;
+        color: var(--dim);
+    }
+
+    .mbs-shape {
+        display: flex;
+        flex-wrap: wrap;
+        grid-area: 1 / 1;
+        min-width: 0;
+        align-items: baseline;
+        gap: 0.1rem 0.9rem;
+    }
+
+    .mbs-shape b {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: var(--fg);
+    }
+
+    .mbs:not([data-model="Qwen3-30B-A3B"]) .mbs-shape[data-m="Qwen3-30B-A3B"],
+    .mbs:not([data-model="Qwen3.5-35B-A3B"]) .mbs-shape[data-m="Qwen3.5-35B-A3B"],
+    .mbs:not([data-model="Mixtral-8x7B"]) .mbs-shape[data-m="Mixtral-8x7B"],
+    .mbs:not([data-model="DeepSeek-V3"]) .mbs-shape[data-m="DeepSeek-V3"] {
+        visibility: hidden;
+    }
+
+    /* The seven readings of the sweep, ruled like the result tables of the report. */
+    .mbs-table {
+        margin-top: 0.6rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .mbs-tr {
+        display: grid;
+        grid-template-columns: 2.6rem 7.4rem repeat(7, minmax(0, 1fr)) repeat(2, minmax(0, 1.22fr));
+        column-gap: 0.8rem;
+        align-items: baseline;
+        padding-block: 0.4rem;
+        font-size: 0.75rem;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .mbs-tr > span {
+        text-align: right;
+    }
+
+    .mbs-tr > span:first-child,
+    .mbs-tr > span:nth-child(2) {
+        text-align: left;
+    }
+
+    .mbs-tr.th {
+        font-size: 0.6875rem;
+        white-space: nowrap;
+        color: var(--dim);
+    }
+
+    .mbs-tr:not(.th) > span:first-child {
+        font-weight: 600;
+    }
+
+    .mbs-tr:not(.th) > span:nth-child(2),
+    .mbs-tr .na {
+        color: var(--dim);
+    }
+
+    .mbs-tr[data-on] {
+        background: var(--live-wash);
+    }
+
+    .mbs-tr .slow,
+    .mbs-sum .slow {
+        font-weight: 600;
+        color: var(--sig);
+    }
+
+    .mbs-sums {
+        margin-top: 1.1rem;
+    }
+
+    .mbs-sum {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.8rem 1.2rem;
+        margin: 0;
+    }
+
+    .mbs-sum dt {
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    .mbs-sum dd {
+        margin: 0;
+        font-family: var(--mono);
+        font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0;
+    }
+
+    .mbs-sum dd.aside {
+        font-size: 0.6875rem;
+        color: var(--dim);
+    }
+
+    @media (max-width: 60rem) {
+        .mbs-b {
+            width: min(34%, 40px);
+        }
+
+        .mbs-plot.bars .mbs-col {
+            gap: 5px;
+        }
+
+        .mbs-b b {
+            display: none;
+        }
+
+        .mbs-tr {
+            grid-template-columns: 2.6rem repeat(6, minmax(0, 1fr)) repeat(2, minmax(0, 1.22fr));
+            column-gap: 0.6rem;
+            font-size: 0.6875rem;
+        }
+
+        .mbs-tr .wide {
+            display: none;
+        }
+
+        .mbs-tr.th {
+            font-size: 0.625rem;
+        }
+    }
+
+    /* On a phone the two panels stack at half height, so the stage stays as tall as it was, and
+       the table keeps the token count, our latency, Marlin's and the ratio between them. */
+    @media (max-width: 40rem) {
+        .chart.mbs {
+            --left: 2.9rem;
+            --right: 2.3rem;
+        }
+
+        .mbs-rule b,
+        .mbs-par b {
+            right: calc(100% + 0.4rem);
+            font-size: 0.625rem;
+        }
+
+        .mbs-pair {
+            grid-template-columns: minmax(0, 1fr);
+            row-gap: 0.4rem;
+            --right: 0.6rem;
+        }
+
+        .mbs-pair .mbs-plot {
+            height: calc((var(--h) - 0.5rem) / 2);
+        }
+
+        .mbs-pair .mbs-modes {
+            display: none;
+        }
+
+        .mbs-pair .mbs-panel:first-child .mbs-xs {
+            display: none;
+        }
+
+        .mbs-pair .mbs-ptitle {
+            height: 1.9rem;
+        }
+
+        .mbs-end {
+            left: calc((var(--n) - 0.5) * 100% / var(--n) + 0.5rem);
+            font-size: 0.625rem;
+        }
+
+        /* A phone legend wraps to several lines, so only the one in use takes room. */
+        .mbs:not([data-view="latency"]) .mbs-key[data-v="latency"],
+        .mbs:not([data-view="speedup"]) .mbs-key[data-v="speedup"],
+        .mbs:not([data-view="roofline"]) .mbs-key[data-v="roofline"],
+        .mbs[data-format="fp8"] .mbs-key .gone-fp8 {
+            display: none;
+        }
+
+        .mbs-xs,
+        .mbs-modes {
+            font-size: 0.625rem;
+        }
+
+        .mbs-tr .more {
+            display: none;
+        }
+
+        .mbs-tr {
+            grid-template-columns: 3rem repeat(3, minmax(0, 1fr));
+            font-size: 0.75rem;
+        }
+
+        .mbs-tr.th {
+            font-size: 0.6875rem;
+        }
+
+        .mbs-sum {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>
