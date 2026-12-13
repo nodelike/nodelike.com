@@ -18,7 +18,7 @@ interface View {
     label: string;
     over: string;
     span: number;
-    ticks: { label: string; value: number }[];
+    ticks: { label: string; unit?: string; value: number }[];
     heads: { text: string; more?: boolean }[];
     bars: (cubin: Cubin) => { tone: string; value: number }[];
     cells: (cubin: Cubin) => Cell[];
@@ -34,7 +34,7 @@ const views: View[] = [
         label: "SMEM vs 99 KB Cap",
         over: "dynamic shared memory per CTA",
         span: smemSpan,
-        ticks: [0, 20, 40, 60, 80].map((kb) => ({ label: kb === 0 ? "0" : `${kb} KB`, value: kb * 1024 })),
+        ticks: [0, 20, 40, 60, 80].map((kb) => ({ label: String(kb), unit: kb === 0 ? undefined : "KB", value: kb * 1024 })),
         heads: [{ text: "SMEM, B" }, { text: "% of cap", more: true }, { text: "headroom, B" }],
         bars: (c) => [{ tone: "ours", value: c.smem_bytes }],
         cells: (c) => [{ text: num(c.smem_bytes) }, { text: percent(c.smem_pct_of_99kb), more: true }, { text: num(c.smem_headroom_bytes) }],
@@ -165,7 +165,7 @@ const regime = (cubin: Cubin) => (cubin.regime === "mid-batch" ? "mid" : cubin.r
                             <p class="scale chart-num">
                                 {view.ticks.map((tick, i) => (
                                     <span class:list={["tick", { first: i === 0 }]} style={`--at: ${pct(tick.value / view.span)}`}>
-                                        <b>{tick.label}</b>
+                                        <b>{tick.label}{tick.unit && <span class="unit"> {tick.unit}</span>}</b>
                                     </span>
                                 ))}
                             </p>
@@ -374,21 +374,25 @@ const regime = (cubin: Cubin) => (cubin.regime === "mid-batch" ? "mid" : cubin.r
         text-align: right;
     }
 
-    /* Over the plot: what the bars measure, and the name of the brass line where it stands. */
+    /* Over the plot: what the bars measure, and the name of the brass line where it stands. Where
+       the plot is too narrow for both on one line, the name of the line drops under the measure. */
     .over {
-        position: relative;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.15rem 0.8rem;
     }
 
     .cap {
-        position: absolute;
-        right: calc((100 - var(--cap)) * 1% + 0.45rem);
-        bottom: 0;
-        white-space: nowrap;
+        margin-left: auto;
+        margin-right: calc((100 - var(--cap)) * 1% + 0.45rem);
+        text-align: right;
         color: var(--sig);
     }
 
     .cap .chart-num {
         font-size: 0.6875rem;
+        white-space: nowrap;
     }
 
     .groups,
@@ -634,7 +638,8 @@ const regime = (cubin: Cubin) => (cubin.regime === "mid-batch" ? "mid" : cubin.r
         margin-top: 0.8rem;
     }
 
-    @media (max-width: 50rem) {
+    /* The columns draw in before the plot is left too little room for its scale. */
+    @media (max-width: 56rem) {
         .srp {
             --c-fmt: 3.2rem;
             --c-tile: 5.4rem;
@@ -651,9 +656,10 @@ const regime = (cubin: Cubin) => (cubin.regime === "mid-batch" ? "mid" : cubin.r
         }
     }
 
-    /* On a phone the format stands over its three rows, a row keeps its tile width, its bar and
-       two numerals, and the third numeral is in the readout. */
-    @media (max-width: 36rem) {
+    /* On a phone, and on any screen too narrow to give the plot room beside three numerals, the
+       format stands over its three rows, a row keeps its tile width, its bar and two numerals,
+       and the third numeral is in the readout. */
+    @media (max-width: 46rem) {
         .srp {
             --c-tile: 2.9rem;
             --c-val: 3.7rem;
@@ -702,6 +708,18 @@ const regime = (cubin: Cubin) => (cubin.regime === "mid-batch" ? "mid" : cubin.r
 
         .scale {
             grid-column: 2;
+        }
+
+        /* The marks stand too close for a unit apiece, so the last one says it for them all, set
+           after its numeral so that the numeral keeps to its mark. */
+        .tick:not(:last-child) .unit {
+            display: none;
+        }
+
+        .tick:last-child .unit {
+            position: absolute;
+            left: 100%;
+            padding-left: 0.5ch;
         }
 
         .proof {

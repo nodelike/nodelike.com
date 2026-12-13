@@ -488,8 +488,9 @@ const opening = groups.flatMap((group) => group.rows).find((row) => row.broke)?.
         color: var(--dim);
     }
 
-    /* Narrower than its columns, a row stands on two lines: who and the net above, the bars below. */
-    @media (max-width: 46rem) {
+    /* Narrower than its columns, a row stands on two lines: who and the net above, the bars below.
+       That is also where the side labels would no longer stand clear of the note. */
+    @media (max-width: 50rem) {
         .churn {
             --room: 2rem;
         }

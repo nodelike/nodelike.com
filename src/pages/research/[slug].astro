@@ -39,8 +39,9 @@ const rest = data.title.startsWith(data.shortTitle) ? data.title.slice(data.shor
 const subtitle = rest.replace(/^\((.*)\)$/, "$1");
 
 // The figures of the opening strip share one size, set by the widest of them, so a long reading
-// makes the whole strip smaller instead of running into its neighbour. An arrow or a minus typed
-// in ASCII is set as the real sign. The advances are those of the display serif, in ems.
+// makes the whole strip smaller instead of running into its neighbour. The figures of the findings
+// are held to their track the same way. An arrow or a minus typed in ASCII is set as the real
+// sign. The advances are those of the display serif, in ems.
 const typeset = (metric: string) => metric.replace(/\s*->\s*/g, " \u2192 ").replace(/^-(?=\d)/, "\u2212");
 const advance = (ch: string) => {
     if (/\d/.test(ch)) return 0.57;
@@ -56,9 +57,11 @@ const advance = (ch: string) => {
     if (/[a-z]/.test(ch)) return 0.5;
     return 0.55;
 };
+const measure = (metric: string) => [...metric].reduce((sum, ch) => sum + advance(ch), 0);
+// The widest of a set of figures, with a little slack for the estimate and for the optical size of the face.
+const widest = (metrics: string[]) => (1.03 * Math.max(1, ...metrics.map(measure))).toFixed(2);
 const highlights = data.highlights.map((h) => ({ label: h.label, metric: typeset(h.metric) }));
-// A little slack, for the estimate and for the optical size of the face.
-const widest = 1.03 * Math.max(1, ...highlights.map((h) => [...h.metric].reduce((sum, ch) => sum + advance(ch), 0)));
+const findings = data.findings.map((f) => ({ ...f, metric: typeset(f.metric) }));
 
 const url = new URL(reportHref(entry.id), site.url).href;
 const year = data.publishedAt.getUTCFullYear();
@@ -84,9 +87,6 @@ const facts = [
     { term: "Benchmark", value: data.benchmark },
     { term: "Published", value: formatDate(data.publishedAt) },
 ];
-
-// A true minus sign for the headline figures.
-const signed = (metric: string) => metric.replace(/^-/, "−");
 ---
 
 <Base
@@ -115,7 +115,7 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
             <p class="lede">{data.deck ?? data.summary}</p>
             {
                 highlights.length > 0 && (
-                    <dl class="highlights" style={`--widest: ${widest.toFixed(2)}`}>
+                    <dl class="highlights" style={`--widest: ${widest(highlights.map((h) => h.metric))}`}>
                         {highlights.map((h) => (
                             <div>
                                 <dt>{h.label}</dt>
@@ -159,11 +159,11 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
 
             <section class="findings" aria-labelledby="findings-title">
                 <h2 id="findings-title" class="label">Findings</h2>
-                <ol>
+                <ol style={`--widest: ${widest(findings.map((f) => f.metric))}`}>
                     {
-                        data.findings.map((f) => (
+                        findings.map((f) => (
                             <li class:list={{ cliff: f.tone === "cliff" }}>
-                                <p class="metric">{signed(f.metric)}</p>
+                                <p class="metric">{f.metric}</p>
                                 <div>
                                     <h3>{f.label}</h3>
                                     <p>{f.detail}</p>
@@ -508,7 +508,7 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         gap: 0.3rem 1.3rem;
     }
 
-    /* Findings: three rows, not three cards. */
+    /* Findings: three rows, not three cards. The list is the measure its rows are cut from. */
     .findings {
         margin-top: clamp(3.5rem, 7vw, 5.5rem);
     }
@@ -518,19 +518,24 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         padding: 0;
         list-style: none;
         border-top: 1px solid var(--line);
+        container-type: inline-size;
     }
 
+    /* A row gives five twelfths of the list to its figure, and --figure is that track. */
     .findings li {
+        --figure: calc((100cqi - 1.5rem) * 5 / 12);
         display: grid;
-        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        grid-template-columns: var(--figure) minmax(0, 1fr);
         gap: 1.5rem;
         align-items: baseline;
         padding-block: 1.9rem;
         border-bottom: 1px solid var(--line);
     }
 
+    /* As large as the page allows, and never wider than its track: --widest is the widest figure
+       of the list in ems, so every row keeps one size and none runs into its headline. */
     .metric {
-        font-size: clamp(2.25rem, 5vw, 3.5rem);
+        font-size: min(clamp(2.25rem, 5vw, 3.5rem), var(--figure) / var(--widest));
         font-weight: 300;
         line-height: 1;
         letter-spacing: -0.035em;
@@ -1000,7 +1005,8 @@ const signed = (metric: string) => metric.replace(/^-/, "−");
         }
 
         .findings li {
-            grid-template-columns: 1fr;
+            --figure: 100cqi;
+            grid-template-columns: minmax(0, 1fr);
             gap: 0.9rem;
         }
     }
