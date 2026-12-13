@@ -1,6 +1,15 @@
 {
-    "checkedAt": "2026-12-12",
+    "checkedAt": "2026-12-13",
     "prs": [
+        {
+            "repo": "NVIDIA/hyperflare-inference",
+            "number": 999,
+            "engine": "Hyperflare",
+            "kind": "Fix",
+            "title": "Server: sanitize non-finite generation logprobs to -9999.0",
+            "proof": "Prevents OpenAI SDK JSON parse crashes across Chat, Completions, and Responses",
+            "status": "merged"
+        },
         {
             "repo": "turboderp-org/exllamav3",
             "number": 739,
@@ -47,6 +56,15 @@
             "status": "merged"
         },
         {
+            "repo": "NVIDIA/hyperflare-inference",
+            "number": 1000,
+            "engine": "Hyperflare",
+            "kind": "Fix",
+            "title": "GemmaCall: handle JSON Schema unions and nullable wrappers",
+            "proof": "Bounded recursive walker; 9/9 gemma_call and 140/140 output tests pass on Linux aarch64",
+            "status": "open"
+        },
+        {
             "repo": "vllm-project/vllm",
             "number": 73495,
             "engine": "vLLM",
@@ -80,6 +98,15 @@
             "kind": "Fix",
             "title": "Missing __syncwarp() in attention output writeback (prefill, persistent, MLA, MLA Hopper)",
             "proof": "racecheck hazards 56 to 0, bitwise-identical output on SM89",
+            "status": "open"
+        },
+        {
+            "repo": "sgl-project/sglang",
+            "number": 57650,
+            "engine": "SGLang",
+            "kind": "Feature",
+            "title": "SM120 Blackwell CuTeDSL MoE grouped GEMM and fused down_b LoRA kernels",
+            "proof": "1.60x live 8-adapter Qwen3-30B-A3B-NVFP4 decode vs Marlin; 0/4 sanitizer errors; 0 B spill",
             "status": "open"
         },
         {

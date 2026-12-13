@@ -7,6 +7,7 @@ export const AUTHOR = "nodelike";
 // Ordered allowlist of tracked open inference and systems repositories.
 // Only repos with at least one open or merged PR count toward projects and engines.
 export const TRACKED_REPOS = [
+    ["NVIDIA/hyperflare-inference", "Hyperflare"],
     ["turboderp-org/exllamav3", "ExLlamaV3"],
     ["vllm-project/vllm", "vLLM"],
     ["flashinfer-ai/flashinfer", "FlashInfer"],
@@ -15,6 +16,8 @@ export const TRACKED_REPOS = [
     ["ggml-org/llama.cpp", "llama.cpp"],
     ["jundot/omlx", "oMLX"],
     ["sybil-solutions/local-ai-registry", "local-ai-registry"],
+    ["local-inference-lab/flashinfer", "FlashInfer (LIL)"],
+    ["local-inference-lab/hyperflare-recipes", "Hyperflare Recipes"],
     ["vllm-project/vllm-omni", "vLLM-Omni"],
     ["kvcache-ai/ktransformers", "KTransformers"],
     ["NVIDIA/TensorRT-LLM", "TensorRT-LLM"],

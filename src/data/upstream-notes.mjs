@@ -61,4 +61,19 @@ export const UPSTREAM_NOTES = {
         title: "apple-m5-32gb: Qwen4-35B-A3B oQ3e-mtp at 128K on oMLX 0.8.6rc1",
         proof: "6/6 lab gates; 46.8 tok/s decode, 927 tok/s cold prefill at 106K",
     },
+    "NVIDIA/hyperflare-inference#999": {
+        kind: "Fix",
+        title: "Server: sanitize non-finite generation logprobs to -9999.0",
+        proof: "Prevents OpenAI SDK JSON parse crashes across Chat, Completions, and Responses",
+    },
+    "NVIDIA/hyperflare-inference#1000": {
+        kind: "Fix",
+        title: "GemmaCall: handle JSON Schema unions and nullable wrappers",
+        proof: "Bounded recursive walker; 9/9 gemma_call and 140/140 output tests pass on Linux aarch64",
+    },
+    "sgl-project/sglang#57650": {
+        kind: "Feature",
+        title: "SM120 Blackwell CuTeDSL MoE grouped GEMM and fused down_b LoRA kernels",
+        proof: "1.60x live 8-adapter Qwen3-30B-A3B-NVFP4 decode vs Marlin; 0/4 sanitizer errors; 0 B spill",
+    },
 };
