@@ -41,10 +41,10 @@ export const UPSTREAM_NOTES = {
         title: "MoE offload: two-tier Zipfian expert slot cache and anti-inversion prefill",
         proof: "~40% fewer decode NVMe misses; +10.4% cold, +20.9% warm decode on M5 32GB",
     },
-    "jundot/omlx#6236": {
+    "jundot/omlx#6479": {
         kind: "Fix",
-        title: "Tool calling: ignore quoted <function= markers in prose",
-        proof: "HTTP 500 removed; 1,746 passed, 0 failed; linear time on adversarial input",
+        title: "Tool calling: keep quoted <function= and <tool_call> tags as text (supersedes #6236)",
+        proof: "Credited co-author merge on Dec 16, 2026 superseding #6236; fixes #6233 and drifted Qwen4 calls",
     },
     "turboderp-org/exllamav3#722": {
         kind: "Feature",
@@ -69,7 +69,7 @@ export const UPSTREAM_NOTES = {
     "NVIDIA/hyperflare-inference#1000": {
         kind: "Fix",
         title: "GemmaCall: handle JSON Schema unions and nullable wrappers",
-        proof: "Bounded recursive walker; 9/9 gemma_call and 140/140 output tests pass on Linux aarch64",
+        proof: "Merged Dec 16, 2026; bounded recursive walker with 9/9 gemma_call and 140/140 output tests on Linux aarch64",
     },
     "sgl-project/sglang#57650": {
         kind: "Feature",
@@ -77,3 +77,15 @@ export const UPSTREAM_NOTES = {
         proof: "1.60x live 8-adapter Qwen3-30B-A3B-NVFP4 decode vs Marlin; 0/4 sanitizer errors; 0 B spill",
     },
 };
+
+// Upstream PRs merged by a maintainer that supersede a nodelike PR and credit
+// Kishore Gunalan via Co-authored-by (not returned by GitHub's author:nodelike query).
+export const COAUTHORED_MERGES = [
+    {
+        repo: "jundot/omlx",
+        number: 6479,
+        status: "merged",
+        mergedAt: "2026-12-16T06:08:28Z",
+        createdAt: "2026-12-16T00:00:00Z",
+    },
+];

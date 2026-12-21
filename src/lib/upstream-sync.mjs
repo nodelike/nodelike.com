@@ -1,6 +1,6 @@
 // Shared live GitHub upstream ledger fetcher, normalizer, and summarizer.
 // Used by both the build-time sync script and the Vercel /api/upstream function.
-import { UPSTREAM_NOTES } from "../data/upstream-notes.mjs";
+import { COAUTHORED_MERGES, UPSTREAM_NOTES } from "../data/upstream-notes.mjs";
 
 export const AUTHOR = "nodelike";
 
@@ -423,7 +423,7 @@ export async function fetchLiveUpstream({
         transport = "rest";
     }
 
-    const prs = normalizePrs(rawPrs);
+    const prs = normalizePrs([...rawPrs, ...COAUTHORED_MERGES]);
     const checkedAt = new Date().toISOString().slice(0, 10);
     return {
         snapshot: { checkedAt, prs },
