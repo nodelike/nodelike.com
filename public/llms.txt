@@ -24,3 +24,9 @@ All pages, reports, datasets, and benchmarks on nodelike.com are open for search
 - [GitHub (nodelike)](https://github.com/nodelike): Open-source repositories, including [benchnode](https://github.com/nodelike/benchnode).
 - [Hugging Face (nodelike)](https://huggingface.co/nodelike): Open evaluation datasets and benchmarks.
 - Contact: contact@nodelike.com
+
+## Brand
+
+- [Brand Hub](https://nodelike.com/brand): Canonical Nodelike brand assets, Neural Loop mark, wordmarks, icons, social avatars, color tokens, typography, and usage rules.
+- [Brand Manifest (JSON)](https://nodelike.com/brand/manifest.json): Machine-readable JSON index of every canonical brand asset (paths, URLs, dimensions, byte sizes, SHA-256 hashes), exact CSS tokens, typography, and brand rules.
+- [Full Brand Kit (ZIP)](https://nodelike.com/brand/nodelike-brand-kit.zip): Single archive containing all SVGs, PNGs, manifest.json, and README.txt.

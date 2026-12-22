@@ -1,0 +1,679 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "Nodelike",
+  "legalName": "NODELIKE",
+  "tagline": "Independent AI systems studio and open local-AI inference lab.",
+  "baseUrl": "https://nodelike.com/brand",
+  "pageUrl": "https://nodelike.com/brand",
+  "zipUrl": "https://nodelike.com/brand/nodelike-brand-kit.zip",
+  "source": {
+    "emblem": "src/assets/emblem.svg",
+    "tokens": "src/styles/global.css",
+    "generator": "scripts/brand.mjs"
+  },
+  "mark": {
+    "id": "03-neural-loop",
+    "name": "Neural Loop",
+    "description": "A single continuous outline folded into an N, with its return loop passing under the central diagonal. No masks, no gradients, and no internal IDs.",
+    "viewBox": "19 2 62 96",
+    "aspectRatio": "62:96",
+    "strokeRatio": "7/96",
+    "lockupProportions": {
+      "emblemHeightEm": 1.48,
+      "gapEm": 0.62,
+      "wordmarkFont": "Geist Variable",
+      "wordmarkWeight": 500,
+      "wordmarkLetterSpacingEm": 0.22,
+      "wordmarkTextTransform": "uppercase"
+    },
+    "clearSpace": "Minimum clear space equal to 0.5x the emblem width on all four sides.",
+    "minSizePx": {
+      "digitalMarkHeight": 16,
+      "digitalLockupHeight": 20
+    },
+    "restrictions": [
+      "Never stretch, shear, rotate, or alter the aspect ratio of the Neural Loop mark.",
+      "Never add drop shadows, glows, outlines, or gradients to the mark.",
+      "Never recolor the mark outside the canonical dark (#14161c), light (#eceef2), or brass (#d4ae5a) inks.",
+      "Never rearrange or change the spacing between the emblem and the NODELIKE wordmark in the lockup."
+    ]
+  },
+  "colors": [
+    {
+      "id": "basalt",
+      "name": "Basalt",
+      "cssVar": "--basalt",
+      "hex": "#14161c",
+      "role": "ground",
+      "usage": "Primary page ground and dark ink on stone/light surfaces."
+    },
+    {
+      "id": "night",
+      "name": "Night",
+      "cssVar": "--night",
+      "hex": "#0a0b0f",
+      "role": "ground",
+      "usage": "Deepest dark surface for photographic plates, hero, footer, and dark app/social icons."
+    },
+    {
+      "id": "stone",
+      "name": "Stone",
+      "cssVar": "--stone",
+      "hex": "#c5c9cf",
+      "role": "ground",
+      "usage": "Canonical light cold-grey surface for light bands, icons, and light avatars."
+    },
+    {
+      "id": "chalk",
+      "name": "Chalk",
+      "cssVar": "[data-tone=\"night\"] --fg",
+      "hex": "#eceef2",
+      "role": "ink",
+      "usage": "Primary light ink on night grounds and light brand marks."
+    },
+    {
+      "id": "chalk-basalt",
+      "name": "Basalt Chalk",
+      "cssVar": "[data-tone=\"basalt\"] --fg",
+      "hex": "#e7e9ed",
+      "role": "ink",
+      "usage": "Primary editorial text ink on basalt grounds."
+    },
+    {
+      "id": "brass",
+      "name": "Brass",
+      "cssVar": "--brass",
+      "hex": "#d4ae5a",
+      "role": "accent",
+      "usage": "Single canonical accent color on night grounds for rules, numerals, highlights, and accent marks."
+    },
+    {
+      "id": "brass-basalt",
+      "name": "Basalt Brass",
+      "cssVar": "[data-tone=\"basalt\"] --acc",
+      "hex": "#cfa955",
+      "role": "accent",
+      "usage": "Brass accent tuned for basalt grounds."
+    },
+    {
+      "id": "bronze",
+      "name": "Dark Bronze",
+      "cssVar": "[data-tone=\"stone\"] --acc",
+      "hex": "#6f4e04",
+      "role": "accent",
+      "usage": "Deepened brass accent for 4.5:1+ WCAG AA contrast on stone/light surfaces."
+    },
+    {
+      "id": "dim-basalt",
+      "name": "Slate Dim",
+      "cssVar": "[data-tone=\"basalt\"] --dim",
+      "hex": "#9399a5",
+      "role": "muted",
+      "usage": "Secondary labels, metadata, and captions on basalt grounds."
+    },
+    {
+      "id": "dim-night",
+      "name": "Night Dim",
+      "cssVar": "[data-tone=\"night\"] --dim",
+      "hex": "#8d93a0",
+      "role": "muted",
+      "usage": "Secondary labels and captions on night grounds."
+    },
+    {
+      "id": "dim-stone",
+      "name": "Stone Dim",
+      "cssVar": "[data-tone=\"stone\"] --dim",
+      "hex": "#4b525d",
+      "role": "muted",
+      "usage": "Secondary labels and captions on stone/light surfaces."
+    },
+    {
+      "id": "code-block",
+      "name": "Code Slab",
+      "cssVar": "--code-block",
+      "hex": "#1c1f27",
+      "role": "surface",
+      "usage": "Lifted slab background for code blocks and technical snippets."
+    }
+  ],
+  "typography": [
+    {
+      "id": "serif",
+      "name": "Newsreader Variable",
+      "cssVar": "--serif",
+      "family": "\"Newsreader Variable\", \"Iowan Old Style\", \"Palatino Linotype\", Palatino, Georgia, serif",
+      "package": "@fontsource-variable/newsreader",
+      "weights": "300..620 (optical size variable)",
+      "usage": "Display titles, section headings, editorial ledes, and long-form research prose."
+    },
+    {
+      "id": "sans",
+      "name": "Geist Variable",
+      "cssVar": "--sans",
+      "family": "\"Geist Variable\", ui-sans-serif, system-ui, -apple-system, \"Helvetica Neue\", Arial, sans-serif",
+      "package": "@fontsource-variable/geist",
+      "weights": "450..550 (500 uppercase 0.22em tracking for wordmark)",
+      "usage": "Tracked NODELIKE wordmark, navigation, labels, data tables, and UI controls."
+    },
+    {
+      "id": "mono",
+      "name": "Geist Mono Variable",
+      "cssVar": "--mono",
+      "family": "\"Geist Mono Variable\", ui-monospace, \"SF Mono\", Menlo, Consolas, monospace",
+      "package": "@fontsource-variable/geist-mono",
+      "weights": "400..500 (tabular numerals, ligatures disabled)",
+      "usage": "Metrics, hex tokens, file paths, CLI commands, and code blocks."
+    },
+    {
+      "id": "deva",
+      "name": "Tiro Devanagari Sanskrit",
+      "cssVar": "--deva",
+      "family": "\"Tiro Devanagari Sanskrit\", \"Kohinoor Devanagari\", \"Noto Serif Devanagari\", serif",
+      "package": "@fontsource/tiro-devanagari-sanskrit",
+      "weights": "400",
+      "usage": "Reserved for the Devanagari display lettering for Anumana."
+    }
+  ],
+  "rules": [
+    "Never use em dashes or en dashes in Nodelike copy, documentation, or marketing text. Use commas, periods, parentheses, or colons instead.",
+    "Never translate or gloss Anumana as 'Sanskrit for inference' in copy or descriptions.",
+    "Write 'Nodelike' in sentence case in prose. Reserve all-caps 'NODELIKE' for the tracked wordmark and legal entity name.",
+    "Use the Neural Loop emblem from public/brand/mark/ as a single flat outline. Do not distort, rotate, outline, or apply gradients or drop shadows.",
+    "Keep brass (#d4ae5a on night, #cfa955 on basalt, #6f4e04 on stone) as a single restrained accent for emphasis, rules, and key figures rather than body text.",
+    "Maintain minimum clear space of at least 0.5x the emblem width around the mark and lockup."
+  ],
+  "assets": [
+    {
+      "id": "emblem-current-svg",
+      "category": "mark",
+      "variant": "current",
+      "format": "svg",
+      "width": 62,
+      "height": 96,
+      "path": "/brand/mark/emblem-current.svg",
+      "url": "https://nodelike.com/brand/mark/emblem-current.svg",
+      "bytes": 1194,
+      "sha256": "a11037db7d7014529a527911f61d7de2cacee3ccc414355e324fe2af0d6dd791"
+    },
+    {
+      "id": "emblem-dark-svg",
+      "category": "mark",
+      "variant": "dark",
+      "format": "svg",
+      "width": 62,
+      "height": 96,
+      "path": "/brand/mark/emblem-dark.svg",
+      "url": "https://nodelike.com/brand/mark/emblem-dark.svg",
+      "bytes": 1189,
+      "sha256": "c5ce4a1988f92ddd1c3ba36ace1daf2a84bd76503ad84067198c172d19c677ed"
+    },
+    {
+      "id": "emblem-light-svg",
+      "category": "mark",
+      "variant": "light",
+      "format": "svg",
+      "width": 62,
+      "height": 96,
+      "path": "/brand/mark/emblem-light.svg",
+      "url": "https://nodelike.com/brand/mark/emblem-light.svg",
+      "bytes": 1189,
+      "sha256": "0cedcc32aa46ed82509ab727a00b8c67e53f7788a1475a534417b9b2eb16fa5b"
+    },
+    {
+      "id": "emblem-accent-svg",
+      "category": "mark",
+      "variant": "accent",
+      "format": "svg",
+      "width": 62,
+      "height": 96,
+      "path": "/brand/mark/emblem-accent.svg",
+      "url": "https://nodelike.com/brand/mark/emblem-accent.svg",
+      "bytes": 1189,
+      "sha256": "f18f6ac21e7422a872fe26b8d7a1f37c68a4831752ed51573d0838cd6220f9fe"
+    },
+    {
+      "id": "emblem-dark-64",
+      "category": "mark",
+      "variant": "dark",
+      "format": "png",
+      "width": 64,
+      "height": 64,
+      "path": "/brand/mark/emblem-dark-64.png",
+      "url": "https://nodelike.com/brand/mark/emblem-dark-64.png",
+      "bytes": 1491,
+      "sha256": "712b6bf37e029e1a33a356071b3c123ed92e5b80822e9ee292bd69ad1aeb08e7"
+    },
+    {
+      "id": "emblem-dark-256",
+      "category": "mark",
+      "variant": "dark",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "path": "/brand/mark/emblem-dark-256.png",
+      "url": "https://nodelike.com/brand/mark/emblem-dark-256.png",
+      "bytes": 5550,
+      "sha256": "268ef3272d646b71a341141f4af6f379c83eecf7bc5538f5d529741974113be7"
+    },
+    {
+      "id": "emblem-dark-1024",
+      "category": "mark",
+      "variant": "dark",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/mark/emblem-dark-1024.png",
+      "url": "https://nodelike.com/brand/mark/emblem-dark-1024.png",
+      "bytes": 31584,
+      "sha256": "0981063e17ef7e767bfc576a98c3991870672902beae3f2b38dfe7301941c857"
+    },
+    {
+      "id": "emblem-light-64",
+      "category": "mark",
+      "variant": "light",
+      "format": "png",
+      "width": 64,
+      "height": 64,
+      "path": "/brand/mark/emblem-light-64.png",
+      "url": "https://nodelike.com/brand/mark/emblem-light-64.png",
+      "bytes": 1494,
+      "sha256": "caafe16714860a29ad4f78cce9446718517ab1ed0dda792a9c2b35e35abd279c"
+    },
+    {
+      "id": "emblem-light-256",
+      "category": "mark",
+      "variant": "light",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "path": "/brand/mark/emblem-light-256.png",
+      "url": "https://nodelike.com/brand/mark/emblem-light-256.png",
+      "bytes": 5532,
+      "sha256": "a3794def3ac5c1cc742e957fe2ca600af4cf4f67726558c41ebd05775ce3bbb4"
+    },
+    {
+      "id": "emblem-light-1024",
+      "category": "mark",
+      "variant": "light",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/mark/emblem-light-1024.png",
+      "url": "https://nodelike.com/brand/mark/emblem-light-1024.png",
+      "bytes": 31456,
+      "sha256": "885624cb57fc47c0ae8dbfdc33c1a0aa3fde952b5c674d30e128df3179ddb09e"
+    },
+    {
+      "id": "emblem-accent-64",
+      "category": "mark",
+      "variant": "accent",
+      "format": "png",
+      "width": 64,
+      "height": 64,
+      "path": "/brand/mark/emblem-accent-64.png",
+      "url": "https://nodelike.com/brand/mark/emblem-accent-64.png",
+      "bytes": 1565,
+      "sha256": "2aef30c1e39f65f5f0f4241115b569642572d532b248911d7acf05cb5e1ba8a5"
+    },
+    {
+      "id": "emblem-accent-256",
+      "category": "mark",
+      "variant": "accent",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "path": "/brand/mark/emblem-accent-256.png",
+      "url": "https://nodelike.com/brand/mark/emblem-accent-256.png",
+      "bytes": 5671,
+      "sha256": "77295dd64e8a89870cd5ef77d921729d16af43c210dca2f7ee791bb4f8a9329d"
+    },
+    {
+      "id": "emblem-accent-1024",
+      "category": "mark",
+      "variant": "accent",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/mark/emblem-accent-1024.png",
+      "url": "https://nodelike.com/brand/mark/emblem-accent-1024.png",
+      "bytes": 32586,
+      "sha256": "daf34dd603b28bf0aa52577021542f6ca6432d688af4dcfa2cda18410180fe5d"
+    },
+    {
+      "id": "lockup-dark-svg",
+      "category": "wordmark",
+      "variant": "lockup-dark",
+      "format": "svg",
+      "width": 806,
+      "height": 168,
+      "path": "/brand/wordmark/lockup-dark.svg",
+      "url": "https://nodelike.com/brand/wordmark/lockup-dark.svg",
+      "bytes": 2892,
+      "sha256": "ed66e7b91a31b1f189be644abfae00222df935724dce05f4ddc2232d5114ee74"
+    },
+    {
+      "id": "lockup-dark-2048",
+      "category": "wordmark",
+      "variant": "lockup-dark",
+      "format": "png",
+      "width": 2048,
+      "height": 427,
+      "path": "/brand/wordmark/lockup-dark-2048.png",
+      "url": "https://nodelike.com/brand/wordmark/lockup-dark-2048.png",
+      "bytes": 33917,
+      "sha256": "820ed562c3fcf004f6c3501ceba8143b17c5998a80ad3ef98eb39dd8f57ae687"
+    },
+    {
+      "id": "wordmark-dark-svg",
+      "category": "wordmark",
+      "variant": "wordmark-dark",
+      "format": "svg",
+      "width": 645,
+      "height": 90,
+      "path": "/brand/wordmark/wordmark-dark.svg",
+      "url": "https://nodelike.com/brand/wordmark/wordmark-dark.svg",
+      "bytes": 1469,
+      "sha256": "35b65022fe5a3d56f52f4ca4fdf989ddeaece05c74cbe71fa2538b12991952e6"
+    },
+    {
+      "id": "wordmark-dark-2048",
+      "category": "wordmark",
+      "variant": "wordmark-dark",
+      "format": "png",
+      "width": 2048,
+      "height": 287,
+      "path": "/brand/wordmark/wordmark-dark-2048.png",
+      "url": "https://nodelike.com/brand/wordmark/wordmark-dark-2048.png",
+      "bytes": 24726,
+      "sha256": "ec8dca94f4a0101735b71058a9876d49167d99a5c984d4fee6107ddea5ddc283"
+    },
+    {
+      "id": "lockup-light-svg",
+      "category": "wordmark",
+      "variant": "lockup-light",
+      "format": "svg",
+      "width": 806,
+      "height": 168,
+      "path": "/brand/wordmark/lockup-light.svg",
+      "url": "https://nodelike.com/brand/wordmark/lockup-light.svg",
+      "bytes": 2892,
+      "sha256": "1c68980e6f98e634aac75b17379d75ccc25b835ada19d46e0c2234df215b2c8b"
+    },
+    {
+      "id": "lockup-light-2048",
+      "category": "wordmark",
+      "variant": "lockup-light",
+      "format": "png",
+      "width": 2048,
+      "height": 427,
+      "path": "/brand/wordmark/lockup-light-2048.png",
+      "url": "https://nodelike.com/brand/wordmark/lockup-light-2048.png",
+      "bytes": 33795,
+      "sha256": "eb0fd3d34ecbb35d2d0d17066c71e799521bc20b8dd05d81bdc0186484bd8b54"
+    },
+    {
+      "id": "wordmark-light-svg",
+      "category": "wordmark",
+      "variant": "wordmark-light",
+      "format": "svg",
+      "width": 645,
+      "height": 90,
+      "path": "/brand/wordmark/wordmark-light.svg",
+      "url": "https://nodelike.com/brand/wordmark/wordmark-light.svg",
+      "bytes": 1469,
+      "sha256": "c7e5310538339752ac36a1833eeb5b996440669e7cdb013f4606dcaa1ae87cbf"
+    },
+    {
+      "id": "wordmark-light-2048",
+      "category": "wordmark",
+      "variant": "wordmark-light",
+      "format": "png",
+      "width": 2048,
+      "height": 287,
+      "path": "/brand/wordmark/wordmark-light-2048.png",
+      "url": "https://nodelike.com/brand/wordmark/wordmark-light-2048.png",
+      "bytes": 24798,
+      "sha256": "dc117a58b1a269dcbc7b2f58ecaa0cb1633dd947559dc3cffbe94c795b7c48d8"
+    },
+    {
+      "id": "icon-dark-svg",
+      "category": "icon",
+      "variant": "dark",
+      "format": "svg",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/icon/icon-dark.svg",
+      "url": "https://nodelike.com/brand/icon/icon-dark.svg",
+      "bytes": 1328,
+      "sha256": "193f686bed7b7fa80d012999d659266e1702f661c1bbc1934a7c64c4c123fe58"
+    },
+    {
+      "id": "icon-dark-256",
+      "category": "icon",
+      "variant": "dark",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "path": "/brand/icon/icon-dark-256.png",
+      "url": "https://nodelike.com/brand/icon/icon-dark-256.png",
+      "bytes": 5355,
+      "sha256": "8c3fb41b97bf9be9d0baa14ac91ef614faaccd2011826f3b5cc309b9b19c664b"
+    },
+    {
+      "id": "icon-dark-512",
+      "category": "icon",
+      "variant": "dark",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "path": "/brand/icon/icon-dark-512.png",
+      "url": "https://nodelike.com/brand/icon/icon-dark-512.png",
+      "bytes": 13248,
+      "sha256": "b402a969650800d8c4a8eadde803ec28dc212b989055d54ce0144876bad5fa4b"
+    },
+    {
+      "id": "icon-dark-1024",
+      "category": "icon",
+      "variant": "dark",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/icon/icon-dark-1024.png",
+      "url": "https://nodelike.com/brand/icon/icon-dark-1024.png",
+      "bytes": 28909,
+      "sha256": "ba01e0c06d00140cc453e2e9e65aa04e5c19fab572625382180976192ed29516"
+    },
+    {
+      "id": "icon-light-svg",
+      "category": "icon",
+      "variant": "light",
+      "format": "svg",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/icon/icon-light.svg",
+      "url": "https://nodelike.com/brand/icon/icon-light.svg",
+      "bytes": 1328,
+      "sha256": "4f0c0d980b086692996e324b3ee2e066bd48c27228bd3841667b9435209818f1"
+    },
+    {
+      "id": "icon-light-256",
+      "category": "icon",
+      "variant": "light",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "path": "/brand/icon/icon-light-256.png",
+      "url": "https://nodelike.com/brand/icon/icon-light-256.png",
+      "bytes": 5304,
+      "sha256": "5de1ea960da116021c3f23dfdb2c7ad8ae1bf47e70e38b5c44a27d81b7e2a1fb"
+    },
+    {
+      "id": "icon-light-512",
+      "category": "icon",
+      "variant": "light",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "path": "/brand/icon/icon-light-512.png",
+      "url": "https://nodelike.com/brand/icon/icon-light-512.png",
+      "bytes": 13178,
+      "sha256": "b16cb916b3d277fc84bf53073ce42a2c8c170b570c95c4a9c97679b05a141f8e"
+    },
+    {
+      "id": "icon-light-1024",
+      "category": "icon",
+      "variant": "light",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/icon/icon-light-1024.png",
+      "url": "https://nodelike.com/brand/icon/icon-light-1024.png",
+      "bytes": 28882,
+      "sha256": "bd492230cc8171d6abbd9053b7404d9fb05f5621a436d782af6e6a1c130676c4"
+    },
+    {
+      "id": "icon-dark-rounded-svg",
+      "category": "icon",
+      "variant": "dark-rounded",
+      "format": "svg",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/icon/icon-dark-rounded.svg",
+      "url": "https://nodelike.com/brand/icon/icon-dark-rounded.svg",
+      "bytes": 1346,
+      "sha256": "c2e470adfc185c6d20645f7efbc18b764401576ec48d92c3619ca750804d7063"
+    },
+    {
+      "id": "icon-dark-rounded-256",
+      "category": "icon",
+      "variant": "dark-rounded",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "path": "/brand/icon/icon-dark-rounded-256.png",
+      "url": "https://nodelike.com/brand/icon/icon-dark-rounded-256.png",
+      "bytes": 7611,
+      "sha256": "37f9a473816500df9ffce99cde80509c8d62ed7a80209e96ef46bbf92564bb68"
+    },
+    {
+      "id": "icon-dark-rounded-512",
+      "category": "icon",
+      "variant": "dark-rounded",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "path": "/brand/icon/icon-dark-rounded-512.png",
+      "url": "https://nodelike.com/brand/icon/icon-dark-rounded-512.png",
+      "bytes": 18049,
+      "sha256": "e10ca3da5910bd20c1c92421380e2fa0d0643dc2ce63ff127c6038a520e9073d"
+    },
+    {
+      "id": "icon-dark-rounded-1024",
+      "category": "icon",
+      "variant": "dark-rounded",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/icon/icon-dark-rounded-1024.png",
+      "url": "https://nodelike.com/brand/icon/icon-dark-rounded-1024.png",
+      "bytes": 38724,
+      "sha256": "2a1e9914b2290782c85ff0a821afdabcaece0570f449104b2a5bcc37e60ab78e"
+    },
+    {
+      "id": "icon-light-rounded-svg",
+      "category": "icon",
+      "variant": "light-rounded",
+      "format": "svg",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/icon/icon-light-rounded.svg",
+      "url": "https://nodelike.com/brand/icon/icon-light-rounded.svg",
+      "bytes": 1346,
+      "sha256": "4a8ca02093a21b099b2d9c523083341e57ac62fc83d058c8f1c5e324769f1954"
+    },
+    {
+      "id": "icon-light-rounded-256",
+      "category": "icon",
+      "variant": "light-rounded",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "path": "/brand/icon/icon-light-rounded-256.png",
+      "url": "https://nodelike.com/brand/icon/icon-light-rounded-256.png",
+      "bytes": 7536,
+      "sha256": "cb72948fbb280b6cdda452e52252c6ce7bed1a463d3e6e50e0578cb686e20869"
+    },
+    {
+      "id": "icon-light-rounded-512",
+      "category": "icon",
+      "variant": "light-rounded",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "path": "/brand/icon/icon-light-rounded-512.png",
+      "url": "https://nodelike.com/brand/icon/icon-light-rounded-512.png",
+      "bytes": 18072,
+      "sha256": "3d58ed82bd829a0ffd04f57c26be81efa3a9687bb98bfc6c2ffc3fb4f0367838"
+    },
+    {
+      "id": "icon-light-rounded-1024",
+      "category": "icon",
+      "variant": "light-rounded",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/icon/icon-light-rounded-1024.png",
+      "url": "https://nodelike.com/brand/icon/icon-light-rounded-1024.png",
+      "bytes": 38953,
+      "sha256": "ad75da5cc5e5bdd37b44b938a89745f472517ce6c555d19438eb05413beb4afd"
+    },
+    {
+      "id": "avatar-dark-400",
+      "category": "social",
+      "variant": "dark",
+      "format": "png",
+      "width": 400,
+      "height": 400,
+      "path": "/brand/social/avatar-dark-400.png",
+      "url": "https://nodelike.com/brand/social/avatar-dark-400.png",
+      "bytes": 7580,
+      "sha256": "1a748c9902e505dd8f12e0866d7c34cbee0bc7a4cb75d419b0c4d76766d51224"
+    },
+    {
+      "id": "avatar-dark-1024",
+      "category": "social",
+      "variant": "dark",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/social/avatar-dark-1024.png",
+      "url": "https://nodelike.com/brand/social/avatar-dark-1024.png",
+      "bytes": 25891,
+      "sha256": "33681117f0d3baf67a47753df4f809cf4b6aa3da058faad113ab876de17701f4"
+    },
+    {
+      "id": "avatar-light-400",
+      "category": "social",
+      "variant": "light",
+      "format": "png",
+      "width": 400,
+      "height": 400,
+      "path": "/brand/social/avatar-light-400.png",
+      "url": "https://nodelike.com/brand/social/avatar-light-400.png",
+      "bytes": 7437,
+      "sha256": "bb57627f0ae188d48f0e91150ffdec1632dec43688cb035d27fca6e46332a765"
+    },
+    {
+      "id": "avatar-light-1024",
+      "category": "social",
+      "variant": "light",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "path": "/brand/social/avatar-light-1024.png",
+      "url": "https://nodelike.com/brand/social/avatar-light-1024.png",
+      "bytes": 25871,
+      "sha256": "16ca27acbbc8112c3dfb313d109bd290f520cbc35f9a59abe5643c550a39cce9"
+    }
+  ]
+}

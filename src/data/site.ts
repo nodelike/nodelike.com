@@ -19,6 +19,11 @@ export const site = {
         sikemux: "https://sikemux.com",
         founder: "https://kishorely.com",
     },
+    brand: {
+        url: "/brand",
+        manifest: "/brand/manifest.json",
+        zip: "/brand/nodelike-brand-kit.zip",
+    },
 } as const;
 
 // A sikemux.com link that tells sikemux.com's analytics it came from here, and from where on the page.
